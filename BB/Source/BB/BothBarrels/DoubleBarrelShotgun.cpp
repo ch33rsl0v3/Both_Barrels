@@ -9,6 +9,8 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/DecalComponent.h"
+#include "NiagaraFunctionLibrary.h"
 #include "Kismet/GameplayStatics.h"
 
 ADoubleBarrelShotgun::ADoubleBarrelShotgun()
@@ -112,6 +114,8 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 		Hits.Add(Hit);
 		PelletEnds.Add(Hit.ImpactPoint);
 
+		SpawnImpact(Hit, Hits.Num() <= MaxImpactEffects);
+
 		AActor* HitActor = Hit.GetActor();
 
 		if (!HitActor)
@@ -154,6 +158,43 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 	BP_OnShotFired(Fired, Hits, PelletEnds);
 
 	return Fired;
+}
+
+void ADoubleBarrelShotgun::SpawnImpact(const FHitResult& Hit, bool bWithEffect)
+{
+	// sparks thrown off the surface
+	if (ImpactEffect && bWithEffect)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, ImpactEffect, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
+	}
+
+	// a hole, but not in characters
+	UPrimitiveComponent* Surface = Hit.GetComponent();
+
+	if (!BulletHoleMaterial || !Surface || Cast<APawn>(Hit.GetActor()))
+	{
+		return;
+	}
+
+	const float Size = FMath::FRandRange(BulletHoleSize.X, BulletHoleSize.Y);
+
+	// a decal projects along its X: into the surface, turned at random so no two holes look the same
+	FRotator Rotation = (-Hit.ImpactNormal).Rotation();
+	Rotation.Roll = FMath::FRandRange(0.0f, 360.0f);
+
+	// attached, so holes ride on things that move: dummies, physics props
+	UDecalComponent* Hole = UGameplayStatics::SpawnDecalAttached(BulletHoleMaterial, FVector(4.0f, Size, Size), Surface, NAME_None,
+		Hit.ImpactPoint, Rotation, EAttachLocation::KeepWorldPosition);
+
+	if (Hole)
+	{
+		// stays visible however far away it is
+		Hole->SetFadeScreenSize(0.0f);
+
+		// after BulletHoleLife the opacity goes from 1 to 0 over BulletHoleFade, then the decal is removed.
+		// The material uses that opacity to shrink the hole from the edge
+		Hole->SetFadeOut(BulletHoleLife, BulletHoleFade, false);
+	}
 }
 
 int32 ADoubleBarrelShotgun::AddShells(int32 Count)

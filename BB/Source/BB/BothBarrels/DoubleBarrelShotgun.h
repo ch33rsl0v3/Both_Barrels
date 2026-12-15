@@ -6,6 +6,9 @@
 #include "ShooterWeapon.h"
 #include "DoubleBarrelShotgun.generated.h"
 
+class UMaterialInterface;
+class UNiagaraSystem;
+
 /**
  *  Double barrel shotgun: two shells, hitscan pellets.
  *  It doesn't move the player itself. After a shot it calls AddWeaponRecoil on the owner
@@ -30,9 +33,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 0.5, ClampMax = 3))
 	float BarrelLength = 1.0f;
 
-	/** Most barrels the gun can grow to */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 1, ClampMax = 4))
-	int32 MaxBarrels = 4;
+	/** Most barrels the gun can grow to. Models exist for 2..6 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 1, ClampMax = 6))
+	int32 MaxBarrels = 6;
 
 	/** How far a pellet flies */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun", meta = (ClampMin = 100, Units = "cm"))
@@ -57,6 +60,30 @@ protected:
 	/** Impulse of one pellet on physics objects. Heavy objects move less */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Hit", meta = (ClampMin = 0))
 	float PhysicsImpulsePerPellet = 8000.0f;
+
+	/** Decal left where a pellet hits. When its time is up it shrinks away from the edge */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Impact")
+	TObjectPtr<UMaterialInterface> BulletHoleMaterial;
+
+	/** Smallest and largest hole, random in between */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Impact", meta = (Units = "cm"))
+	FVector2D BulletHoleSize = FVector2D(3.5, 6.0);
+
+	/** How long a hole stays before it starts to go */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Impact", meta = (ClampMin = 0, Units = "Seconds"))
+	float BulletHoleLife = 6.0f;
+
+	/** How long a hole takes to go */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Impact", meta = (ClampMin = 0.1, Units = "Seconds"))
+	float BulletHoleFade = 2.0f;
+
+	/** Sparks where a pellet hits. The effect's X points out of the surface */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Impact")
+	TObjectPtr<UNiagaraSystem> ImpactEffect;
+
+	/** Most spark effects one shot makes, so six barrels don't spawn sixty */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Impact", meta = (ClampMin = 0))
+	int32 MaxImpactEffects = 12;
 
 	/** Draw every pellet for a second */
 	UPROPERTY(EditAnywhere, Category="Shotgun|Debug")
@@ -103,6 +130,9 @@ public:
 	float GetDrawnScale() const;
 
 protected:
+
+	/** Hole and sparks where one pellet hit. bWithEffect = false leaves only the hole */
+	void SpawnImpact(const FHitResult& Hit, bool bWithEffect);
 
 	/** Template fire path (left mouse through FireAction). One click = one barrel */
 	virtual void Fire() override;
