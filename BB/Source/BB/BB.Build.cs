@@ -26,8 +26,6 @@ public class BB : ModuleRules
 
 		PublicIncludePaths.AddRange(new string[] {
 			"BB",
-			"BB/Variant_Horror",
-			"BB/Variant_Horror/UI",
 			"BB/Variant_Shooter",
 			"BB/Variant_Shooter/AI",
 			"BB/Variant_Shooter/UI",
