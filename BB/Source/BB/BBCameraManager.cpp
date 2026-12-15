@@ -7,6 +7,7 @@
 ABBCameraManager::ABBCameraManager()
 {
 	// set the min/max pitch
-	ViewPitchMin = -70.0f;
-	ViewPitchMax = 80.0f;
+	// almost straight down and up: recoil jumps need to aim right under your feet
+	ViewPitchMin = -89.0f;
+	ViewPitchMax = 89.0f;
 }
