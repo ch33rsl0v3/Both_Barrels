@@ -59,7 +59,7 @@ protected:
 
 	/** Seconds on the ground per shell. 0 = no ground reload, walls only */
 	UPROPERTY(EditAnywhere, Category="Reload", meta = (ClampMin = 0, Units = "s"))
-	float GroundReloadTime = 1.0f;
+	float GroundReloadTime = 0.6f;
 
 	/** Test switch: allow slow walking with WASD and jumping */
 	UPROPERTY(EditAnywhere, Category="Light Step")

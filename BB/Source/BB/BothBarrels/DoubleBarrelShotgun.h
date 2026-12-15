@@ -70,14 +70,30 @@ public:
 	UFUNCTION(BlueprintPure, Category="Shotgun")
 	bool IsFull() const { return CurrentBullets >= MagazineSize; }
 
+	/**
+	 *  The viewmodel is drawn squeezed towards the camera (first person scale and FOV).
+	 *  Takes a point on the viewmodel and returns where it really shows up in the world,
+	 *  so world effects (shells, tracers) start exactly where the player sees the gun.
+	 */
+	UFUNCTION(BlueprintPure, Category="Shotgun")
+	FVector GetDrawnLocation(const FVector& WorldLocation) const;
+
+	/** How much smaller the viewmodel is drawn than its real size */
+	UFUNCTION(BlueprintPure, Category="Shotgun")
+	float GetDrawnScale() const;
+
 protected:
 
 	/** Template fire path (left mouse through FireAction). One click = one barrel */
 	virtual void Fire() override;
 
-	/** Hook for sound, muzzle flash and camera kick. Hits has every pellet that hit something */
+	/** Hook for sound, muzzle flash and camera kick. Hits has every pellet that hit something, PelletEnds has where every pellet stopped */
 	UFUNCTION(BlueprintImplementableEvent, Category="Shotgun", meta = (DisplayName = "On Shot Fired"))
-	void BP_OnShotFired(int32 Barrels, const TArray<FHitResult>& Hits);
+	void BP_OnShotFired(int32 Barrels, const TArray<FHitResult>& Hits, const TArray<FVector>& PelletEnds);
+
+	/** Hook for the reload animation: Count spent shells out, Count fresh ones in */
+	UFUNCTION(BlueprintImplementableEvent, Category="Shotgun", meta = (DisplayName = "On Shells Loaded"))
+	void BP_OnShellsLoaded(int32 Count);
 
 	/** Hook for the empty click */
 	UFUNCTION(BlueprintImplementableEvent, Category="Shotgun", meta = (DisplayName = "On Dry Fire"))

@@ -1,6 +1,8 @@
 // Both Barrels
 
 #include "DoubleBarrelShotgun.h"
+#include "BBCharacter.h"
+#include "Camera/CameraComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -78,6 +80,7 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 	QueryParams.AddIgnoredActor(GetOwner());
 
 	TArray<FHitResult> Hits;
+	TArray<FVector> PelletEnds;
 
 	// pellets per character: we push each character once, with all its pellets together
 	TMap<TWeakObjectPtr<ACharacter>, int32> PelletsPerCharacter;
@@ -91,6 +94,8 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 
 		if (!World->LineTraceSingleByObjectType(Hit, ViewLocation, End, ObjectTypes, QueryParams))
 		{
+			PelletEnds.Add(End);
+
 			if (bDrawPellets)
 			{
 				DrawDebugLine(World, ViewLocation, End, FColor::Silver, false, 1.0f);
@@ -105,6 +110,7 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 		}
 
 		Hits.Add(Hit);
+		PelletEnds.Add(Hit.ImpactPoint);
 
 		AActor* HitActor = Hit.GetActor();
 
@@ -145,7 +151,7 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 	WeaponOwner->PlayFiringMontage(FiringMontage);
 	WeaponOwner->UpdateWeaponHUD(CurrentBullets, MagazineSize);
 
-	BP_OnShotFired(Fired, Hits);
+	BP_OnShotFired(Fired, Hits, PelletEnds);
 
 	return Fired;
 }
@@ -158,7 +164,31 @@ int32 ADoubleBarrelShotgun::AddShells(int32 Count)
 	{
 		CurrentBullets += Added;
 		WeaponOwner->UpdateWeaponHUD(CurrentBullets, MagazineSize);
+		BP_OnShellsLoaded(Added);
 	}
 
 	return Added;
+}
+
+FVector ADoubleBarrelShotgun::GetDrawnLocation(const FVector& WorldLocation) const
+{
+	const ABBCharacter* Character = Cast<ABBCharacter>(GetOwner());
+
+	if (!Character)
+	{
+		return WorldLocation;
+	}
+
+	FMinimalViewInfo View;
+	Character->GetFirstPersonCameraComponent()->GetCameraView(0.0f, View);
+
+	return UGameplayStatics::TransformWorldToFirstPerson(View, WorldLocation, false);
+}
+
+float ADoubleBarrelShotgun::GetDrawnScale() const
+{
+	const ABBCharacter* Character = Cast<ABBCharacter>(GetOwner());
+	const UCameraComponent* Camera = Character ? Character->GetFirstPersonCameraComponent() : nullptr;
+
+	return Camera && Camera->bEnableFirstPersonScale ? Camera->FirstPersonScale : 1.0f;
 }
