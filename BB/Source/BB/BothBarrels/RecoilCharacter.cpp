@@ -131,7 +131,8 @@ void ARecoilCharacter::DoFireBoth()
 {
 	if (Shotgun && !IsDead())
 	{
-		Shotgun->FireBarrels(2);
+		// right mouse empties every loaded barrel at once
+		Shotgun->FireBarrels(Shotgun->GetBarrelCount());
 	}
 }
 
@@ -199,4 +200,20 @@ void ARecoilCharacter::LightStep(bool bEnabled)
 void ARecoilCharacter::GroundReload(float SecondsPerShell)
 {
 	GroundReloadTime = FMath::Max(0.0f, SecondsPerShell);
+}
+
+void ARecoilCharacter::Barrels(int32 Count)
+{
+	if (Shotgun)
+	{
+		Shotgun->SetBarrelCount(Count);
+	}
+}
+
+void ARecoilCharacter::BarrelLength(float Length)
+{
+	if (Shotgun)
+	{
+		Shotgun->SetBarrelLength(Length);
+	}
 }

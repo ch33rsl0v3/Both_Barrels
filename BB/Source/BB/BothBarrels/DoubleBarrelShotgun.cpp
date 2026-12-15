@@ -66,7 +66,7 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 	Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
 
 	const FVector AimDirection = ViewRotation.Vector();
-	const float ConeHalfAngle = FMath::DegreesToRadians(SpreadAngle);
+	const float ConeHalfAngle = FMath::DegreesToRadians(SpreadAngle / BarrelLength);
 
 	// pellets hit level geometry, characters and physics props
 	FCollisionObjectQueryParams ObjectTypes;
@@ -191,4 +191,24 @@ float ADoubleBarrelShotgun::GetDrawnScale() const
 	const UCameraComponent* Camera = Character ? Character->GetFirstPersonCameraComponent() : nullptr;
 
 	return Camera && Camera->bEnableFirstPersonScale ? Camera->FirstPersonScale : 1.0f;
+}
+
+void ADoubleBarrelShotgun::SetBarrelCount(int32 Count)
+{
+	MagazineSize = FMath::Clamp(Count, 1, MaxBarrels);
+	CurrentBullets = MagazineSize;
+
+	if (WeaponOwner)
+	{
+		WeaponOwner->UpdateWeaponHUD(CurrentBullets, MagazineSize);
+	}
+
+	BP_OnUpgradesChanged();
+}
+
+void ADoubleBarrelShotgun::SetBarrelLength(float Length)
+{
+	BarrelLength = FMath::Clamp(Length, 0.5f, 3.0f);
+
+	BP_OnUpgradesChanged();
 }

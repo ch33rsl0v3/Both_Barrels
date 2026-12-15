@@ -116,6 +116,14 @@ public:
 	UFUNCTION(Exec)
 	void LightStep(bool bEnabled);
 
+	/** Console: Barrels 3 (upgrade test: 1 to 4 barrels) */
+	UFUNCTION(Exec)
+	void Barrels(int32 Count);
+
+	/** Console: BarrelLength 1.5 (upgrade test: 1 = stock) */
+	UFUNCTION(Exec)
+	void BarrelLength(float Length);
+
 	/** Console: GroundReload 0.5 (seconds per shell, 0 = walls only) */
 	UFUNCTION(Exec)
 	void GroundReload(float SecondsPerShell);

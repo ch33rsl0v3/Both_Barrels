@@ -26,6 +26,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun", meta = (ClampMin = 0, ClampMax = 45, Units = "Degrees"))
 	float SpreadAngle = 6.0f;
 
+	/** Barrel length upgrade. 1 = stock, 1.5 = half again as long. Longer barrel = tighter spread */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 0.5, ClampMax = 3))
+	float BarrelLength = 1.0f;
+
+	/** Most barrels the gun can grow to */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 1, ClampMax = 4))
+	int32 MaxBarrels = 4;
+
 	/** How far a pellet flies */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun", meta = (ClampMin = 100, Units = "cm"))
 	float Range = 6000.0f;
@@ -66,6 +74,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Shotgun")
 	int32 AddShells(int32 Count);
 
+	/** Upgrade: how many barrels (= shells) the gun has. Refills all of them */
+	UFUNCTION(BlueprintCallable, Category="Shotgun|Upgrades")
+	void SetBarrelCount(int32 Count);
+
+	/** Upgrade: longer barrels, tighter spread */
+	UFUNCTION(BlueprintCallable, Category="Shotgun|Upgrades")
+	void SetBarrelLength(float Length);
+
+	/** How many barrels the gun has now */
+	UFUNCTION(BlueprintPure, Category="Shotgun|Upgrades")
+	int32 GetBarrelCount() const { return MagazineSize; }
+
 	/** True when both barrels are loaded */
 	UFUNCTION(BlueprintPure, Category="Shotgun")
 	bool IsFull() const { return CurrentBullets >= MagazineSize; }
@@ -94,6 +114,10 @@ protected:
 	/** Hook for the reload animation: Count spent shells out, Count fresh ones in */
 	UFUNCTION(BlueprintImplementableEvent, Category="Shotgun", meta = (DisplayName = "On Shells Loaded"))
 	void BP_OnShellsLoaded(int32 Count);
+
+	/** Hook for the upgrade visuals: barrel count or length changed */
+	UFUNCTION(BlueprintImplementableEvent, Category="Shotgun", meta = (DisplayName = "On Upgrades Changed"))
+	void BP_OnUpgradesChanged();
 
 	/** Hook for the empty click */
 	UFUNCTION(BlueprintImplementableEvent, Category="Shotgun", meta = (DisplayName = "On Dry Fire"))
