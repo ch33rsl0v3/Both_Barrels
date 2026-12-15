@@ -1,0 +1,85 @@
+// Both Barrels
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "ShooterWeapon.h"
+#include "DoubleBarrelShotgun.generated.h"
+
+/**
+ *  Double barrel shotgun: two shells, hitscan pellets.
+ *  It doesn't move the player itself. After a shot it calls AddWeaponRecoil on the owner
+ *  (the weapon holder interface from the template) and the owner decides how to fly.
+ */
+UCLASS(abstract)
+class BB_API ADoubleBarrelShotgun : public AShooterWeapon
+{
+	GENERATED_BODY()
+
+protected:
+
+	/** Pellets in one shell */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun", meta = (ClampMin = 1, ClampMax = 64))
+	int32 PelletsPerBarrel = 10;
+
+	/** Half angle of the pellet cone */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun", meta = (ClampMin = 0, ClampMax = 45, Units = "Degrees"))
+	float SpreadAngle = 6.0f;
+
+	/** How far a pellet flies */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun", meta = (ClampMin = 100, Units = "cm"))
+	float Range = 6000.0f;
+
+	/** Recoil speed one barrel gives the player. Two barrels = twice as much */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Recoil", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float RecoilPerBarrel = 950.0f;
+
+	/** Damage of one pellet */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Hit", meta = (ClampMin = 0))
+	float DamagePerPellet = 10.0f;
+
+	/** Speed one pellet adds to a hit character, so enemies fly off the arena */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Hit", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float KnockbackPerPellet = 120.0f;
+
+	/** Extra upward speed for a hit character, otherwise ground friction eats the knockback */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Hit", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float KnockbackLift = 300.0f;
+
+	/** Impulse of one pellet on physics objects. Heavy objects move less */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Hit", meta = (ClampMin = 0))
+	float PhysicsImpulsePerPellet = 8000.0f;
+
+	/** Draw every pellet for a second */
+	UPROPERTY(EditAnywhere, Category="Shotgun|Debug")
+	bool bDrawPellets = false;
+
+public:
+
+	ADoubleBarrelShotgun();
+
+	/** Fires up to Barrels shells at once. Returns how many really fired: 0 when empty or too soon */
+	UFUNCTION(BlueprintCallable, Category="Shotgun")
+	int32 FireBarrels(int32 Barrels);
+
+	/** Puts shells back, never more than fit. Returns how many were added */
+	UFUNCTION(BlueprintCallable, Category="Shotgun")
+	int32 AddShells(int32 Count);
+
+	/** True when both barrels are loaded */
+	UFUNCTION(BlueprintPure, Category="Shotgun")
+	bool IsFull() const { return CurrentBullets >= MagazineSize; }
+
+protected:
+
+	/** Template fire path (left mouse through FireAction). One click = one barrel */
+	virtual void Fire() override;
+
+	/** Hook for sound, muzzle flash and camera kick. Hits has every pellet that hit something */
+	UFUNCTION(BlueprintImplementableEvent, Category="Shotgun", meta = (DisplayName = "On Shot Fired"))
+	void BP_OnShotFired(int32 Barrels, const TArray<FHitResult>& Hits);
+
+	/** Hook for the empty click */
+	UFUNCTION(BlueprintImplementableEvent, Category="Shotgun", meta = (DisplayName = "On Dry Fire"))
+	void BP_OnDryFire();
+};
