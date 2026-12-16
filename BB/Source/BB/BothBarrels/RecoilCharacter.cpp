@@ -9,6 +9,13 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "TimerManager.h"
+#include "BloodSubsystem.h"
+#include "Components/AudioComponent.h"
+#include "Engine/Canvas.h"
+#include "Engine/Texture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetRenderingLibrary.h"
 
 ARecoilCharacter::ARecoilCharacter()
 {
@@ -41,7 +48,67 @@ void ARecoilCharacter::BeginPlay()
 		AddWeaponClass(StartingWeapon);
 	}
 
+	// rust paint: a top-down mask of the level around where we start, the style filter reads it by world position
+	RustOrigin = FVector2D(GetActorLocation());
+	RustMask = UKismetRenderingLibrary::CreateRenderTarget2D(this, RustMaskSize, RustMaskSize, RTF_RGBA8, FLinearColor::Black);
+
+	if (StyleInstance && RustMask)
+	{
+		StyleInstance->SetTextureParameterValue(TEXT("RustMask"), RustMask);
+		StyleInstance->SetVectorParameterValue(TEXT("RustOrigin"), FLinearColor(RustOrigin.X, RustOrigin.Y, 0.0f));
+		StyleInstance->SetScalarParameterValue(TEXT("RustExtent"), RustMaskExtent);
+	}
+
+	if (UBloodSubsystem* Blood = GetWorld()->GetSubsystem<UBloodSubsystem>())
+	{
+		KillHandle = Blood->OnKill.AddUObject(this, &ARecoilCharacter::OnGoreKill);
+	}
+
+	SetRustPaint(bRustPaint);
+
+	// wind loops quietly from the start and only gets louder with speed
+	if (WindSound)
+	{
+		Wind = UGameplayStatics::CreateSound2D(this, WindSound, 1.0f, 1.0f, 0.0f, nullptr, false, false);
+
+		if (Wind)
+		{
+			Wind->SetVolumeMultiplier(0.0f);
+			Wind->Play();
+		}
+	}
+
 	Cubes(TestEnemyCount);
+}
+
+void ARecoilCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UBloodSubsystem* Blood = GetWorld()->GetSubsystem<UBloodSubsystem>())
+	{
+		Blood->OnKill.Remove(KillHandle);
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void ARecoilCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	// speed feel: 0 below SpeedEffectFrom, 1 at SpeedEffectFull. Rises fast, fades a bit slower
+	const float Target = FMath::GetMappedRangeValueClamped(FVector2D(SpeedEffectFrom, SpeedEffectFull), FVector2D(0.0f, 1.0f), GetVelocity().Size());
+	SpeedAlpha = FMath::FInterpTo(SpeedAlpha, Target, DeltaSeconds, Target > SpeedAlpha ? 10.0f : 4.0f);
+
+	if (StyleInstance)
+	{
+		StyleInstance->SetScalarParameterValue(TEXT("SpeedLines"), SpeedAlpha);
+	}
+
+	if (Wind)
+	{
+		Wind->SetVolumeMultiplier(SpeedAlpha * 0.9f);
+		Wind->SetPitchMultiplier(0.8f + 0.5f * SpeedAlpha);
+	}
 }
 
 void ARecoilCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -280,5 +347,80 @@ void ARecoilCharacter::TopUpTestEnemies()
 	if (AActor* Enemy = GetWorld()->SpawnActor<AActor>(TestEnemyClass, Location, FRotator(0.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f), Params))
 	{
 		TestEnemies.Add(Enemy);
+	}
+}
+
+void ARecoilCharacter::SetRustPaint(bool bEnabled)
+{
+	bRustPaint = bEnabled;
+
+	if (StyleInstance)
+	{
+		StyleInstance->SetScalarParameterValue(TEXT("RustPaint"), bRustPaint ? 1.0f : 0.0f);
+	}
+
+	// switching off washes the world clean
+	if (!bRustPaint && RustMask)
+	{
+		UKismetRenderingLibrary::ClearRenderTarget2D(this, RustMask, FLinearColor::Black);
+		RustSpots.Reset();
+		GetWorldTimerManager().ClearTimer(RustTimer);
+	}
+}
+
+void ARecoilCharacter::RustPaint(bool bEnabled)
+{
+	SetRustPaint(bEnabled);
+}
+
+void ARecoilCharacter::OnGoreKill(const FVector& Location, float Size)
+{
+	if (!bRustPaint || !RustMask || !RustBrush)
+	{
+		return;
+	}
+
+	RustSpots.Add({ FVector2D(Location), RustRadius * FMath::FRandRange(0.8f, 1.2f), FMath::FRandRange(0.0f, 360.0f), static_cast<float>(GetWorld()->GetTimeSeconds()) });
+
+	if (!GetWorldTimerManager().IsTimerActive(RustTimer))
+	{
+		GetWorldTimerManager().SetTimer(RustTimer, this, &ARecoilCharacter::UpdateRustPaint, 0.02f, true);
+	}
+
+	UpdateRustPaint();
+}
+
+void ARecoilCharacter::UpdateRustPaint()
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	UCanvas* Canvas = nullptr;
+	FVector2D CanvasSize;
+	FDrawToRenderTargetContext Context;
+	UKismetRenderingLibrary::BeginDrawCanvasToRenderTarget(this, RustMask, Canvas, CanvasSize, Context);
+
+	for (const FRustSpot& Spot : RustSpots)
+	{
+		// spreads fast at first, then creeps to full size
+		const float Grow = FMath::InterpEaseOut(0.15f, 1.0f, FMath::Clamp((Now - Spot.StartTime) / RustGrowTime, 0.0f, 1.0f), 2.5f);
+
+		// world XY to mask pixels: the mask is RustMaskExtent wide, centred on RustOrigin
+		const FVector2D Pixel = ((Spot.Center - RustOrigin) / RustMaskExtent + 0.5f) * CanvasSize;
+		const float Fraction = Spot.Radius * 2.0f * Grow / RustMaskExtent;
+		const FVector2D Diameter = FVector2D(Fraction, Fraction) * CanvasSize;
+
+		// white over what is there: drawing the same stain again only makes it whiter
+		Canvas->K2_DrawTexture(RustBrush, Pixel - Diameter * 0.5f, Diameter, FVector2D::ZeroVector, FVector2D::UnitVector,
+			FLinearColor::White, BLEND_Translucent, Spot.Rotation, FVector2D(0.5f, 0.5f));
+	}
+
+	UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(this, Context);
+
+	// grown stains are done
+	RustSpots.RemoveAll([this, Now](const FRustSpot& Spot) { return Now - Spot.StartTime > RustGrowTime; });
+
+	if (RustSpots.Num() == 0)
+	{
+		GetWorldTimerManager().ClearTimer(RustTimer);
 	}
 }

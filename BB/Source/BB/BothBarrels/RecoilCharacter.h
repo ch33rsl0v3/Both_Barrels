@@ -10,6 +10,19 @@ class ADoubleBarrelShotgun;
 class UInputAction;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class UTexture2D;
+class UTextureRenderTarget2D;
+class USoundBase;
+class UAudioComponent;
+
+/** One rust stain growing out of a kill */
+struct FRustSpot
+{
+	FVector2D Center;
+	float Radius;
+	float Rotation;
+	float StartTime;
+};
 
 /**
  *  A character with no legs. The only way to move is shotgun recoil.
@@ -79,6 +92,60 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> StyleInstance;
+
+	/** Rust paint mode: every kill rusts the world around it, like a stain of the otherworld spreading */
+	UPROPERTY(EditAnywhere, Category="Style|Rust Paint")
+	bool bRustPaint = false;
+
+	/** Stain shape, white on transparent. Drawn into the rust mask at each kill */
+	UPROPERTY(EditAnywhere, Category="Style|Rust Paint")
+	TObjectPtr<UTexture2D> RustBrush;
+
+	/** Stain radius around a kill */
+	UPROPERTY(EditAnywhere, Category="Style|Rust Paint", meta = (ClampMin = 0, Units = "cm"))
+	float RustRadius = 650.0f;
+
+	/** How long a stain takes to spread to full size */
+	UPROPERTY(EditAnywhere, Category="Style|Rust Paint", meta = (ClampMin = 0.05, Units = "Seconds"))
+	float RustGrowTime = 0.8f;
+
+	/** Side of the square the mask covers, centred where the player started */
+	UPROPERTY(EditAnywhere, Category="Style|Rust Paint", meta = (ClampMin = 1000, Units = "cm"))
+	float RustMaskExtent = 12000.0f;
+
+	/** Mask resolution: 1024 over 120 m = about 12 cm a pixel */
+	UPROPERTY(EditAnywhere, Category="Style|Rust Paint", meta = (ClampMin = 64, ClampMax = 4096))
+	int32 RustMaskSize = 1024;
+
+	/** Top-down map of rusted ground: white = otherworld */
+	UPROPERTY(Transient)
+	TObjectPtr<UTextureRenderTarget2D> RustMask;
+
+	FVector2D RustOrigin = FVector2D::ZeroVector;
+
+	TArray<FRustSpot> RustSpots;
+
+	FTimerHandle RustTimer;
+
+	FDelegateHandle KillHandle;
+
+	/** Speed lines and wind start at this speed */
+	UPROPERTY(EditAnywhere, Category="Speed", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float SpeedEffectFrom = 1100.0f;
+
+	/** ...and are full at this speed */
+	UPROPERTY(EditAnywhere, Category="Speed", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float SpeedEffectFull = 2600.0f;
+
+	/** Looping wind, louder and higher the faster you fly */
+	UPROPERTY(EditAnywhere, Category="Speed")
+	TObjectPtr<USoundBase> WindSound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> Wind;
+
+	/** Smoothed speed effect, 0 to 1 */
+	float SpeedAlpha = 0.0f;
 
 	/** Test enemies kept alive around the player (console: Cubes 8) */
 	UPROPERTY(EditAnywhere, Category="Test")
@@ -166,6 +233,16 @@ public:
 	UFUNCTION(Exec)
 	void Otherworld(float Alpha);
 
+	/** Rust paint mode on or off. Turning it off also cleans the world */
+	UFUNCTION(BlueprintCallable, Category="Style")
+	void SetRustPaint(bool bEnabled);
+
+	/** Console: RustPaint 1 (kills rust the world) / RustPaint 0 */
+	UFUNCTION(Exec)
+	void RustPaint(bool bEnabled);
+
+	virtual void Tick(float DeltaSeconds) override;
+
 	/** Console: Cubes 8 (keeps 8 test enemies flying around, Cubes 0 removes them) */
 	UFUNCTION(Exec)
 	void Cubes(int32 Count);
@@ -184,4 +261,12 @@ protected:
 
 	/** Spawns one missing test enemy, if any are missing */
 	void TopUpTestEnemies();
+
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** A kill happened: start a rust stain there */
+	void OnGoreKill(const FVector& Location, float Size);
+
+	/** Grows the stains: draws them a bit bigger into the mask */
+	void UpdateRustPaint();
 };
