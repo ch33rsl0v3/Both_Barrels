@@ -309,6 +309,27 @@ void ADoubleBarrelShotgun::SetBarrelCount(int32 Count)
 	BP_OnUpgradesChanged();
 }
 
+void ADoubleBarrelShotgun::AddShells(int32 Count)
+{
+	CurrentBullets = FMath::Min(CurrentBullets + Count, MagazineSize);
+
+	if (IsFull() && bReloading)
+	{
+		GetWorldTimerManager().ClearTimer(ReloadTimer);
+		bReloading = false;
+	}
+
+	if (WeaponOwner)
+	{
+		WeaponOwner->UpdateWeaponHUD(CurrentBullets, MagazineSize);
+	}
+}
+
+void ADoubleBarrelShotgun::SetPelletsPerBarrel(int32 Count)
+{
+	PelletsPerBarrel = FMath::Clamp(Count, 1, 64);
+}
+
 void ADoubleBarrelShotgun::SetBarrelLength(float Length)
 {
 	BarrelLength = FMath::Clamp(Length, 0.5f, 3.0f);

@@ -16,14 +16,14 @@ class UStaticMeshComponent;
  *  Give it the window's glass mesh and material in the level.
  */
 UCLASS()
-class AStainedGlass : public AActor
+class BB_API AStainedGlass : public AActor
 {
 	GENERATED_BODY()
 
+protected:
+
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UStaticMeshComponent> Glass;
-
-protected:
 
 	/** Hits it takes before it breaks */
 	UPROPERTY(EditAnywhere, Category="Glass", meta = (ClampMin = 1))

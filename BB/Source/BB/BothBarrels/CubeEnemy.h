@@ -45,6 +45,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Cube", meta = (ClampMin = 1))
 	float MaxHealth = 60.0f;
 
+	/** Blood (experience) the player gets for this kill */
+	UPROPERTY(EditAnywhere, Category="Health", meta = (ClampMin = 0))
+	float BloodValue = 1.0f;
+
 	/** Custom stencil: the style filter paints these pixels in the palette's enemy colour */
 	UPROPERTY(EditAnywhere, Category="Cube")
 	int32 EnemyStencil = 2;

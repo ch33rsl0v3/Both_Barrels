@@ -159,6 +159,26 @@ public:
 	UFUNCTION(BlueprintPure, Category="Shotgun|Upgrades")
 	int32 GetBarrelCount() const { return MagazineSize; }
 
+	/** Puts Count shells in right away, a reward. A reload that fills the gun this way is no longer needed */
+	UFUNCTION(BlueprintCallable, Category="Shotgun")
+	void AddShells(int32 Count);
+
+	/** Upgrade: pellets in one shell */
+	UFUNCTION(BlueprintCallable, Category="Shotgun|Upgrades")
+	void SetPelletsPerBarrel(int32 Count);
+
+	UFUNCTION(BlueprintPure, Category="Shotgun|Upgrades")
+	int32 GetPelletsPerBarrel() const { return PelletsPerBarrel; }
+
+	UFUNCTION(BlueprintPure, Category="Shotgun|Upgrades")
+	float GetBarrelLength() const { return BarrelLength; }
+
+	UFUNCTION(BlueprintPure, Category="Shotgun|Upgrades")
+	float GetReloadTime() const { return ReloadTime; }
+
+	UFUNCTION(BlueprintPure, Category="Shotgun|Upgrades")
+	int32 GetMaxBarrels() const { return MaxBarrels; }
+
 	/** True when both barrels are loaded */
 	UFUNCTION(BlueprintPure, Category="Shotgun")
 	bool IsFull() const { return CurrentBullets >= MagazineSize; }

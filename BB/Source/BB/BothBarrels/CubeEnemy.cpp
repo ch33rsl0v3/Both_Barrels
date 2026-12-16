@@ -339,6 +339,7 @@ void ACubeEnemy::Die(const FVector& ShotDirection)
 		Blood->SplatAlong(PickSplat(), Center, FVector::DownVector, DeathSplatReach * 2.0f, DeathSplatSize.Y * 1.3f, this);
 
 		Blood->OnKill.Broadcast(Center, Size);
+		Blood->OnBloodEarned.Broadcast(BloodValue);
 	}
 
 	if (ChunkClass)

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "ShooterCharacter.h"
+#include "Upgrades.h"
 #include "RecoilCharacter.generated.h"
 
 class ADoubleBarrelShotgun;
@@ -14,6 +15,8 @@ class UTexture2D;
 class UTextureRenderTarget2D;
 class USoundBase;
 class UAudioComponent;
+class AUpgradeWindow;
+class UBloodThermometer;
 
 /** One rust stain growing out of a kill */
 struct FRustSpot
@@ -181,6 +184,118 @@ protected:
 
 	FTimerHandle TestEnemyTimer;
 
+	// ---------- blood level: kills fill the thermometer, a full one offers three windows ----------
+
+	/** Blood the first level up takes */
+	UPROPERTY(EditAnywhere, Category="Level", meta = (ClampMin = 1))
+	float FirstLevelBlood = 5.0f;
+
+	/** Every next level takes this much more blood than the one before */
+	UPROPERTY(EditAnywhere, Category="Level", meta = (ClampMin = 0))
+	float BloodPerLevel = 3.0f;
+
+	/** Every Nth level one of the windows is a mutation (flesh glass), if any are left */
+	UPROPERTY(EditAnywhere, Category="Level", meta = (ClampMin = 1))
+	int32 MutationEveryLevel = 3;
+
+	/** Everything that can be offered */
+	UPROPERTY(EditAnywhere, Category="Level")
+	TArray<FUpgradeCard> UpgradePool;
+
+	/** Window material with a Picture texture and a Glow scalar */
+	UPROPERTY(EditAnywhere, Category="Level|Windows")
+	TObjectPtr<UMaterialInterface> WindowMaterial;
+
+	UPROPERTY(EditAnywhere, Category="Level|Windows")
+	TObjectPtr<USoundBase> WindowBreakSound;
+
+	/** A thin piece of glass for the shards */
+	UPROPERTY(EditAnywhere, Category="Level|Windows")
+	TObjectPtr<UStaticMesh> WindowShardMesh;
+
+	/** World speed while the windows hang. The player moves at full speed */
+	UPROPERTY(EditAnywhere, Category="Level|Windows", meta = (ClampMin = 0.01, ClampMax = 1))
+	float ChoiceTimeDilation = 0.08f;
+
+	UPROPERTY(EditAnywhere, Category="Level|Windows", meta = (Units = "cm"))
+	float WindowDistance = 700.0f;
+
+	/** Width and height of one window */
+	UPROPERTY(EditAnywhere, Category="Level|Windows")
+	FVector2D WindowSize = FVector2D(230.0f, 400.0f);
+
+	/** Angle between two windows, seen from the player */
+	UPROPERTY(EditAnywhere, Category="Level|Windows", meta = (Units = "Degrees"))
+	float WindowSpread = 30.0f;
+
+	/** The thermometer: UI material with Fill, Lag, Wave, Phase, Level, Glow */
+	UPROPERTY(EditAnywhere, Category="Level|Thermometer")
+	TObjectPtr<UMaterialInterface> ThermometerMaterial;
+
+	/** How hard a sideways throw swings the blood front */
+	UPROPERTY(EditAnywhere, Category="Level|Thermometer")
+	float SloshSwing = 0.006f;
+
+	/** How much a throw makes waves */
+	UPROPERTY(EditAnywhere, Category="Level|Thermometer")
+	float SloshWaves = 0.0003f;
+
+	float BloodAmount = 0.0f;
+	int32 Level = 1;
+	float ShownBlood = 0.0f;
+
+	float SloshLag = 0.0f;
+	float SloshLagSpeed = 0.0f;
+	float SloshWave = 0.0f;
+	float SloshPhase = 0.0f;
+	FVector LastVelocity = FVector::ZeroVector;
+
+	bool bChoosing = false;
+
+	/** Which way the windows hang, fixed when they appear */
+	float ChoiceYaw = 0.0f;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AUpgradeWindow>> Windows;
+
+	/** How many times each card of the pool was taken */
+	TArray<int32> TakenTimes;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBloodThermometer> Thermometer;
+
+	FDelegateHandle BloodHandle;
+
+	// ---------- what the taken upgrades and mutations changed ----------
+
+	/** All recoil is multiplied by this (Long Barrels weaken it) */
+	float RecoilScale = 1.0f;
+
+	bool bBloodLoads = false;
+	bool bGecko = false;
+	bool bBatWings = false;
+
+	/** Gecko: sliding down the wall you stuck to */
+	UPROPERTY(EditAnywhere, Category="Mutations|Gecko", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float GeckoSlideSpeed = 90.0f;
+
+	/** Gecko: a shot off the wall throws you this much harder */
+	UPROPERTY(EditAnywhere, Category="Mutations|Gecko", meta = (ClampMin = 1))
+	float GeckoKick = 1.35f;
+
+	/** Gecko: right after jumping off a wall you don't stick again for this long */
+	UPROPERTY(EditAnywhere, Category="Mutations|Gecko", meta = (ClampMin = 0, Units = "Seconds"))
+	float GeckoRestick = 0.3f;
+
+	/** Bat wings: fall speed while gliding */
+	UPROPERTY(EditAnywhere, Category="Mutations|Bat Wings", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float GlideFallSpeed = 250.0f;
+
+	bool bStuck = false;
+	FVector WallNormal = FVector::ZeroVector;
+	float UnstuckTime = -100.0f;
+	bool bGliding = false;
+
 	FTimerHandle OtherworldTimer;
 	float OtherworldFrom = 0.0f;
 	float OtherworldTo = 0.0f;
@@ -269,6 +384,45 @@ public:
 	UFUNCTION(Exec)
 	void MusicVol(float Volume);
 
+	/** Blood as a share of the next level, 0 to 1, smoothed for the thermometer */
+	UFUNCTION(BlueprintPure, Category="Level")
+	float GetShownBlood() const { return ShownBlood; }
+
+	UFUNCTION(BlueprintPure, Category="Level")
+	int32 GetBloodLevel() const { return Level; }
+
+	/** Blood front lean in the thermometer, about -1 to 1 */
+	float GetSloshLag() const { return SloshLag; }
+
+	/** Wave height on the blood in the thermometer */
+	float GetSloshWave() const { return SloshWave; }
+
+	float GetSloshPhase() const { return SloshPhase; }
+
+	/** True while the three windows hang and the world crawls */
+	UFUNCTION(BlueprintPure, Category="Level")
+	bool IsChoosingUpgrade() const { return bChoosing; }
+
+	/** Blood to the thermometer, from kills */
+	void EarnBlood(float Amount);
+
+	/** A window of the offer was shot: take its card, shatter them all, time runs again */
+	void PickWindow(AUpgradeWindow* Window, const FVector& ShotDirection);
+
+	/** Console: Bleed 5 (adds blood, to test the level up) */
+	UFUNCTION(Exec)
+	void Bleed(float Amount);
+
+	/** Console: Take 4 (takes card 4 of the pool right away) */
+	UFUNCTION(Exec)
+	void Take(int32 CardIndex);
+
+	/** Bat wings: glide while held */
+	virtual void DoJumpEnd() override;
+
+	/** Gecko: a wall hit in flight sticks */
+	virtual void NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UPrimitiveComponent* OtherComp, bool bSelfMoved, FVector HitLocation, FVector HitNormal, FVector NormalImpulse, const FHitResult& Hit) override;
+
 	/** Console: Cubes 8 (keeps 8 test enemies flying around, Cubes 0 removes them) */
 	UFUNCTION(Exec)
 	void Cubes(int32 Count);
@@ -295,4 +449,28 @@ protected:
 
 	/** Grows the stains: draws them a bit bigger into the mask */
 	void UpdateRustPaint();
+
+	/** Blood needed for the current level */
+	float BloodForLevel() const { return FirstLevelBlood + BloodPerLevel * (Level - 1); }
+
+	/** The thermometer is full: slow the world, hang three windows */
+	void OfferUpgrades();
+
+	/** Keeps the windows hanging around the player and lights the one under the crosshair */
+	void UpdateWindows();
+
+	/** Does what the card says */
+	void ApplyUpgrade(const FUpgradeCard& Card);
+
+	/** Blood front lean and waves from how the player is thrown */
+	void UpdateSlosh(float DeltaSeconds);
+
+	/** Gecko: hold on to the wall */
+	void StickToWall(const FVector& Normal);
+
+	/** Gecko: let go and fall */
+	void LetGoOfWall();
+
+	/** Gecko: slide down, let go when the wall ends */
+	void UpdateWallStick(float DeltaSeconds);
 };

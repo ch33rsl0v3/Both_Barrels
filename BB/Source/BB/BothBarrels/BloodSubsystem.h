@@ -12,6 +12,9 @@ class UMaterialInterface;
 /** Something died at Location; Size is its edge in cm */
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnGoreKill, const FVector& /*Location*/, float /*Size*/);
 
+/** The player earned blood (experience): Amount from a kill */
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnBloodEarned, float /*Amount*/);
+
 /**
  *  Keeps the gore of one level under a limit: blood splats on surfaces and meat chunks on the floor.
  *  When a new one comes over the limit, the oldest goes away.
@@ -25,6 +28,9 @@ public:
 
 	/** Fires on every kill, for anything that reacts to deaths (the rust paint mode) */
 	FOnGoreKill OnKill;
+
+	/** Fires when a kill gives blood, the experience that fills the thermometer */
+	FOnBloodEarned OnBloodEarned;
 
 	/** Most blood splats in the level at once */
 	int32 MaxSplats = 600;
