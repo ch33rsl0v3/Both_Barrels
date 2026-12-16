@@ -16,7 +16,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetRenderingLibrary.h"
-#include "UpgradeWindow.h"
+#include "UpgradeScreen.h"
 #include "BloodThermometer.h"
 #include "Blueprint/UserWidget.h"
 #include "GameFramework/PlayerController.h"
@@ -116,12 +116,6 @@ void ARecoilCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		Blood->OnBloodEarned.Remove(BloodHandle);
 	}
 
-	// leaving the level in the middle of a choice must not leave the world slowed down
-	if (bChoosing)
-	{
-		UGameplayStatics::SetGlobalTimeDilation(this, 1.0f);
-	}
-
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -153,11 +147,6 @@ void ARecoilCharacter::Tick(float DeltaSeconds)
 			Thermometer->BarMaterial = ThermometerMaterial;
 			Thermometer->AddToViewport();
 		}
-	}
-
-	if (bChoosing)
-	{
-		UpdateWindows();
 	}
 
 	if (bStuck)
@@ -591,109 +580,84 @@ void ARecoilCharacter::OfferUpgrades()
 		return;
 	}
 
-	bChoosing = true;
-	ChoiceYaw = GetControlRotation().Yaw;
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
 
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.Owner = this;
-	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-	for (const int32 CardIndex : Offer)
-	{
-		AUpgradeWindow* Window = GetWorld()->SpawnActor<AUpgradeWindow>(AUpgradeWindow::StaticClass(), GetActorTransform(), SpawnParams);
-
-		if (Window)
-		{
-			Window->Setup(WindowMaterial, UpgradePool[CardIndex].Picture, WindowSize, CardIndex);
-			Window->SetBreakLook(WindowBreakSound, WindowShardMesh);
-			Windows.Add(Window);
-		}
-	}
-
-	// the world crawls, we don't. The gun comes loaded so one shot is always there
-	UGameplayStatics::SetGlobalTimeDilation(this, ChoiceTimeDilation);
-	CustomTimeDilation = 1.0f / ChoiceTimeDilation;
-
-	if (Shotgun)
-	{
-		Shotgun->CustomTimeDilation = CustomTimeDilation;
-		Shotgun->AddShells(Shotgun->GetBarrelCount());
-	}
-
-	UpdateWindows();
-}
-
-void ARecoilCharacter::UpdateWindows()
-{
-	const FVector Eye = GetFirstPersonCameraComponent()->GetComponentLocation();
-
-	// what the crosshair is on
-	FHitResult Hit;
-	FCollisionObjectQueryParams ObjectTypes(ECC_WorldDynamic);
-	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(UpgradeWindowAim), false, this);
-	GetWorld()->LineTraceSingleByObjectType(Hit, Eye, Eye + GetControlRotation().Vector() * WindowDistance * 3.0f, ObjectTypes, QueryParams);
-
-	// the windows hang around the player in fixed directions and follow wherever the recoil throws us
-	const float Middle = (Windows.Num() - 1) * 0.5f;
-
-	for (int32 Index = 0; Index < Windows.Num(); ++Index)
-	{
-		AUpgradeWindow* Window = Windows[Index];
-
-		if (!Window)
-		{
-			continue;
-		}
-
-		// a bit above the eyes, so standing on the floor the windows don't sink into it
-		const FVector Location = Eye + FRotator(0.0f, ChoiceYaw + (Index - Middle) * WindowSpread, 0.0f).Vector() * WindowDistance + FVector(0.0f, 0.0f, WindowSize.Y * 0.3f);
-		Window->SetActorLocationAndRotation(Location, (Eye - Location).Rotation());
-		Window->SetHighlight(Hit.GetActor() == Window ? 1.0f : 0.0f);
-	}
-}
-
-void ARecoilCharacter::PickWindow(AUpgradeWindow* Window, const FVector& ShotDirection)
-{
-	if (!bChoosing || !Window || !UpgradePool.IsValidIndex(Window->CardIndex))
+	if (!PlayerController)
 	{
 		return;
 	}
 
-	bChoosing = false;
+	bChoosing = true;
 
-	++TakenTimes[Window->CardIndex];
-	ApplyUpgrade(UpgradePool[Window->CardIndex]);
+	TArray<UTexture2D*> Pictures;
 
-	// time runs again before the glass flies, so the shards fall at full speed
-	UGameplayStatics::SetGlobalTimeDilation(this, 1.0f);
-	CustomTimeDilation = 1.0f;
-
-	if (Shotgun)
+	for (const int32 CardIndex : Offer)
 	{
-		Shotgun->CustomTimeDilation = 1.0f;
+		Pictures.Add(UpgradePool[CardIndex].Picture);
 	}
 
-	// the picked window bursts along the shot, the others just fall apart
-	const FVector Eye = GetFirstPersonCameraComponent()->GetComponentLocation();
+	UpgradeScreen = CreateWidget<UUpgradeScreen>(PlayerController, UUpgradeScreen::StaticClass());
+	UpgradeScreen->Open(this, CardMaterial, WindowBreakSound, Pictures, Offer);
+	UpgradeScreen->AddToViewport(10);
 
-	for (AUpgradeWindow* Each : Windows)
+	// everything stops; the mouse is free and starts in the middle, between the windows
+	PlayerController->SetPause(true);
+
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(UpgradeScreen->TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
+	PlayerController->SetInputMode(InputMode);
+	PlayerController->SetShowMouseCursor(true);
+
+	int32 Width = 0;
+	int32 Height = 0;
+	PlayerController->GetViewportSize(Width, Height);
+	PlayerController->SetMouseLocation(Width / 2, Height * 3 / 4);
+}
+
+void ARecoilCharacter::PickCard(int32 CardIndex)
+{
+	if (!bChoosing || !UpgradePool.IsValidIndex(CardIndex))
 	{
-		if (Each)
-		{
-			Each->Break(Each == Window ? ShotDirection : (Each->GetActorLocation() - Eye).GetSafeNormal() * 0.3f);
-			Each->SetLifeSpan(0.5f);
-		}
+		return;
 	}
 
-	Windows.Reset();
+	++TakenTimes[CardIndex];
+	ApplyUpgrade(UpgradePool[CardIndex]);
 
 	BloodAmount -= BloodForLevel();
 	++Level;
+}
+
+void ARecoilCharacter::FinishChoice()
+{
+	bChoosing = false;
+
+	if (UpgradeScreen)
+	{
+		UpgradeScreen->RemoveFromParent();
+		UpgradeScreen = nullptr;
+	}
+
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		PlayerController->SetPause(false);
+		PlayerController->SetInputMode(FInputModeGameOnly());
+		PlayerController->SetShowMouseCursor(false);
+	}
 
 	// enough blood for one more level already
 	if (BloodAmount >= BloodForLevel())
 	{
 		OfferUpgrades();
+	}
+}
+
+void ARecoilCharacter::Pick(int32 Window)
+{
+	if (UpgradeScreen)
+	{
+		UpgradeScreen->PickSlot(Window);
 	}
 }
 

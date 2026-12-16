@@ -15,7 +15,7 @@ class UTexture2D;
 class UTextureRenderTarget2D;
 class USoundBase;
 class UAudioComponent;
-class AUpgradeWindow;
+class UUpgradeScreen;
 class UBloodThermometer;
 
 /** One rust stain growing out of a kill */
@@ -202,31 +202,12 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Level")
 	TArray<FUpgradeCard> UpgradePool;
 
-	/** Window material with a Picture texture and a Glow scalar */
+	/** UI material for the windows on the choice screen: Picture texture, Glow, Shard */
 	UPROPERTY(EditAnywhere, Category="Level|Windows")
-	TObjectPtr<UMaterialInterface> WindowMaterial;
+	TObjectPtr<UMaterialInterface> CardMaterial;
 
 	UPROPERTY(EditAnywhere, Category="Level|Windows")
 	TObjectPtr<USoundBase> WindowBreakSound;
-
-	/** A thin piece of glass for the shards */
-	UPROPERTY(EditAnywhere, Category="Level|Windows")
-	TObjectPtr<UStaticMesh> WindowShardMesh;
-
-	/** World speed while the windows hang. The player moves at full speed */
-	UPROPERTY(EditAnywhere, Category="Level|Windows", meta = (ClampMin = 0.01, ClampMax = 1))
-	float ChoiceTimeDilation = 0.08f;
-
-	UPROPERTY(EditAnywhere, Category="Level|Windows", meta = (Units = "cm"))
-	float WindowDistance = 700.0f;
-
-	/** Width and height of one window */
-	UPROPERTY(EditAnywhere, Category="Level|Windows")
-	FVector2D WindowSize = FVector2D(230.0f, 400.0f);
-
-	/** Angle between two windows, seen from the player */
-	UPROPERTY(EditAnywhere, Category="Level|Windows", meta = (Units = "Degrees"))
-	float WindowSpread = 30.0f;
 
 	/** The thermometer: UI material with Fill, Lag, Wave, Phase, Level, Glow */
 	UPROPERTY(EditAnywhere, Category="Level|Thermometer")
@@ -237,11 +218,8 @@ protected:
 
 	bool bChoosing = false;
 
-	/** Which way the windows hang, fixed when they appear */
-	float ChoiceYaw = 0.0f;
-
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<AUpgradeWindow>> Windows;
+	TObjectPtr<UUpgradeScreen> UpgradeScreen;
 
 	/** How many times each card of the pool was taken */
 	TArray<int32> TakenTimes;
@@ -375,15 +353,22 @@ public:
 	UFUNCTION(BlueprintPure, Category="Level")
 	int32 GetBloodLevel() const { return Level; }
 
-	/** True while the three windows hang and the world crawls */
+	/** True while the choice screen is up and the game stands still */
 	UFUNCTION(BlueprintPure, Category="Level")
 	bool IsChoosingUpgrade() const { return bChoosing; }
 
 	/** Blood to the thermometer, from kills */
 	void EarnBlood(float Amount);
 
-	/** A window of the offer was shot: take its card, shatter them all, time runs again */
-	void PickWindow(AUpgradeWindow* Window, const FVector& ShotDirection);
+	/** A window of the choice screen was clicked: does what its card says, the level goes up */
+	void PickCard(int32 CardIndex);
+
+	/** The glass has flown: the screen goes, the game goes on */
+	void FinishChoice();
+
+	/** Console: Pick 1 (clicks the middle window of the choice screen) */
+	UFUNCTION(Exec)
+	void Pick(int32 Window);
 
 	/** Console: Bleed 5 (adds blood, to test the level up) */
 	UFUNCTION(Exec)
@@ -426,11 +411,8 @@ protected:
 	/** Blood needed for the current level */
 	float BloodForLevel() const { return FirstLevelBlood + BloodPerLevel * (Level - 1); }
 
-	/** The thermometer is full: slow the world, hang three windows */
+	/** The thermometer is full: stop the game, show three windows to click */
 	void OfferUpgrades();
-
-	/** Keeps the windows hanging around the player and lights the one under the crosshair */
-	void UpdateWindows();
 
 	/** Does what the card says */
 	void ApplyUpgrade(const FUpgradeCard& Card);

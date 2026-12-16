@@ -54,7 +54,11 @@ public:
 
 	/** How much of the player's acceleration the liquid feels */
 	UPROPERTY(EditAnywhere, Category="Thermometer|Liquid")
-	float Feel = 0.3f;
+	float Feel = 0.6f;
+
+	/** How much turning the camera throws the liquid sideways */
+	UPROPERTY(EditAnywhere, Category="Thermometer|Liquid")
+	float TurnFeel = 6.0f;
 
 	/** Drops that drip in or drain out per frame */
 	UPROPERTY(EditAnywhere, Category="Thermometer|Liquid", meta = (ClampMin = 1))
@@ -97,4 +101,7 @@ protected:
 
 	FVector LastVelocity = FVector::ZeroVector;
 	bool bHasLastVelocity = false;
+
+	float LastYaw = 0.0f;
+	float TurnSpeed = 0.0f;
 };

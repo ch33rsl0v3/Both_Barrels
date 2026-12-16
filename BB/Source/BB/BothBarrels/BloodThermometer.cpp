@@ -27,7 +27,7 @@ namespace BloodGlass
 	constexpr float RestDensity = 2.2f;
 	constexpr float Stiffness = 500.0f;
 	constexpr float NearStiffness = 1200.0f;
-	constexpr float Viscosity = 0.08f;
+	constexpr float Viscosity = 0.035f;
 
 	// the density texture is a quarter of the picture
 	constexpr int32 TexWidth = 256;
@@ -105,7 +105,8 @@ void UBloodThermometer::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 		Drops.Add({ Start, FVector2f(0.0f, 60.0f), Start });
 	}
 
-	for (int32 Index = 0; Index < DropsPerFrame && Drops.Num() > Wanted; ++Index)
+	// draining after a level up is quicker than filling
+	for (int32 Index = 0; Index < DropsPerFrame * 4 && Drops.Num() > Wanted; ++Index)
 	{
 		int32 Lowest = 0;
 
@@ -127,8 +128,22 @@ void UBloodThermometer::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 	LastVelocity = Velocity;
 	bHasLastVelocity = true;
 
-	const FVector Right = FRotationMatrix(FRotator(0.0f, Player->GetControlRotation().Yaw, 0.0f)).GetScaledAxis(EAxis::Y);
-	const FVector2f Force(-FVector::DotProduct(Acceleration, Right) * Feel, Gravity + Acceleration.Z * Feel);
+	const float Yaw = Player->GetControlRotation().Yaw;
+	const FRotationMatrix Facing(FRotator(0.0f, Yaw, 0.0f));
+	const FVector Right = Facing.GetScaledAxis(EAxis::Y);
+	const FVector Forward = Facing.GetScaledAxis(EAxis::X);
+
+	// turning the head: the liquid lags behind the turn, so a flick to the right throws it left and back
+	const float NewTurnSpeed = bHasLastVelocity ? FMath::FindDeltaAngleDegrees(LastYaw, Yaw) / DeltaSeconds : 0.0f;
+	const float TurnKick = FMath::Clamp((NewTurnSpeed - TurnSpeed) / DeltaSeconds, -20000.0f, 20000.0f);
+	TurnSpeed = FMath::FInterpTo(TurnSpeed, NewTurnSpeed, DeltaSeconds, 25.0f);
+	LastYaw = Yaw;
+
+	// a jolt forward or back makes the surface jump
+	const float ForwardJolt = FMath::Abs(FVector::DotProduct(Acceleration, Forward));
+
+	const FVector2f Force(-FVector::DotProduct(Acceleration, Right) * Feel - TurnKick * TurnFeel,
+		Gravity + (Acceleration.Z - ForwardJolt * 0.35f) * Feel);
 
 	// two smaller steps are steadier than one
 	Simulate(DeltaSeconds * 0.5f, Force);
