@@ -147,6 +147,16 @@ protected:
 	/** Smoothed speed effect, 0 to 1 */
 	float SpeedAlpha = 0.0f;
 
+	/** Arena music, looping, starts with the level */
+	UPROPERTY(EditAnywhere, Category="Music")
+	TObjectPtr<USoundBase> MusicTrack;
+
+	UPROPERTY(EditAnywhere, Category="Music", meta = (ClampMin = 0, ClampMax = 2))
+	float MusicVolume = 0.6f;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> Music;
+
 	/** Test enemies kept alive around the player (console: Cubes 8) */
 	UPROPERTY(EditAnywhere, Category="Test")
 	TSubclassOf<AActor> TestEnemyClass;
@@ -242,6 +252,10 @@ public:
 	void RustPaint(bool bEnabled);
 
 	virtual void Tick(float DeltaSeconds) override;
+
+	/** Console: MusicVol 0 (silent) / MusicVol 0.6 (normal) / MusicVol 1 (loud) */
+	UFUNCTION(Exec)
+	void MusicVol(float Volume);
 
 	/** Console: Cubes 8 (keeps 8 test enemies flying around, Cubes 0 removes them) */
 	UFUNCTION(Exec)

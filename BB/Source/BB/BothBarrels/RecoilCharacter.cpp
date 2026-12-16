@@ -78,7 +78,27 @@ void ARecoilCharacter::BeginPlay()
 		}
 	}
 
+	if (MusicTrack)
+	{
+		Music = UGameplayStatics::CreateSound2D(this, MusicTrack, MusicVolume, 1.0f, 0.0f, nullptr, false, false);
+
+		if (Music)
+		{
+			Music->Play();
+		}
+	}
+
 	Cubes(TestEnemyCount);
+}
+
+void ARecoilCharacter::MusicVol(float Volume)
+{
+	MusicVolume = FMath::Max(Volume, 0.0f);
+
+	if (Music)
+	{
+		Music->SetVolumeMultiplier(MusicVolume);
+	}
 }
 
 void ARecoilCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
