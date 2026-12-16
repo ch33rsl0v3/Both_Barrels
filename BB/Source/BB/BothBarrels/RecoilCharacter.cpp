@@ -40,6 +40,8 @@ void ARecoilCharacter::BeginPlay()
 	{
 		AddWeaponClass(StartingWeapon);
 	}
+
+	Cubes(TestEnemyCount);
 }
 
 void ARecoilCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -235,4 +237,48 @@ void ARecoilCharacter::UpdateOtherworld()
 void ARecoilCharacter::Otherworld(float Alpha)
 {
 	SetOtherworld(Alpha);
+}
+
+void ARecoilCharacter::Cubes(int32 Count)
+{
+	TestEnemyCount = FMath::Max(Count, 0);
+
+	// fewer wanted: the extra ones just vanish
+	TestEnemies.RemoveAll([](const TWeakObjectPtr<AActor>& Enemy) { return !Enemy.IsValid(); });
+
+	while (TestEnemies.Num() > TestEnemyCount)
+	{
+		TestEnemies.Pop()->Destroy();
+	}
+
+	if (TestEnemyCount > 0 && TestEnemyClass)
+	{
+		GetWorldTimerManager().SetTimer(TestEnemyTimer, this, &ARecoilCharacter::TopUpTestEnemies, 0.6f, true, 0.2f);
+	}
+	else
+	{
+		GetWorldTimerManager().ClearTimer(TestEnemyTimer);
+	}
+}
+
+void ARecoilCharacter::TopUpTestEnemies()
+{
+	TestEnemies.RemoveAll([](const TWeakObjectPtr<AActor>& Enemy) { return !Enemy.IsValid(); });
+
+	if (TestEnemies.Num() >= TestEnemyCount)
+	{
+		return;
+	}
+
+	// somewhere around and above the player, in free space
+	const FVector Around = FRotator(0.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f).Vector() * FMath::FRandRange(900.0f, 1800.0f);
+	const FVector Location = GetActorLocation() + Around + FVector(0.0f, 0.0f, FMath::FRandRange(200.0f, 600.0f));
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
+
+	if (AActor* Enemy = GetWorld()->SpawnActor<AActor>(TestEnemyClass, Location, FRotator(0.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f), Params))
+	{
+		TestEnemies.Add(Enemy);
+	}
 }

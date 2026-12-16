@@ -80,6 +80,18 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> StyleInstance;
 
+	/** Test enemies kept alive around the player (console: Cubes 8) */
+	UPROPERTY(EditAnywhere, Category="Test")
+	TSubclassOf<AActor> TestEnemyClass;
+
+	/** How many test enemies to keep around. 0 = none */
+	UPROPERTY(EditAnywhere, Category="Test", meta = (ClampMin = 0))
+	int32 TestEnemyCount = 0;
+
+	TArray<TWeakObjectPtr<AActor>> TestEnemies;
+
+	FTimerHandle TestEnemyTimer;
+
 	FTimerHandle OtherworldTimer;
 	float OtherworldFrom = 0.0f;
 	float OtherworldTo = 0.0f;
@@ -154,6 +166,10 @@ public:
 	UFUNCTION(Exec)
 	void Otherworld(float Alpha);
 
+	/** Console: Cubes 8 (keeps 8 test enemies flying around, Cubes 0 removes them) */
+	UFUNCTION(Exec)
+	void Cubes(int32 Count);
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -165,4 +181,7 @@ protected:
 
 	/** One step of the otherworld fade */
 	void UpdateOtherworld();
+
+	/** Spawns one missing test enemy, if any are missing */
+	void TopUpTestEnemies();
 };

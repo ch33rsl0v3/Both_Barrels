@@ -1,0 +1,198 @@
+// Both Barrels
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "CubeEnemy.generated.h"
+
+class ACubeChunk;
+class UStaticMeshComponent;
+class UMaterialInterface;
+class UNiagaraSystem;
+class USoundBase;
+
+/**
+ *  Test enemy: a flying cube. It flits around the player at random, bleeds where pellets hit
+ *  (blood lands on the surfaces behind it) and bursts into bloody chunks when it dies.
+ */
+UCLASS(abstract)
+class BB_API ACubeEnemy : public APawn
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> Body;
+
+protected:
+
+	/** Edge of the cube */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Cube", meta = (ClampMin = 10, Units = "cm"))
+	float Size = 80.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Cube", meta = (ClampMin = 1))
+	float MaxHealth = 60.0f;
+
+	/** Custom stencil: the style filter paints these pixels in the palette's enemy colour */
+	UPROPERTY(EditAnywhere, Category="Cube")
+	int32 EnemyStencil = 2;
+
+	/** Cruise speed */
+	UPROPERTY(EditAnywhere, Category="Flight", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float FlySpeed = 520.0f;
+
+	/** How quickly the wandering direction changes. Higher = more nervous */
+	UPROPERTY(EditAnywhere, Category="Flight", meta = (ClampMin = 0))
+	float WanderRate = 0.45f;
+
+	/** How fast it turns toward where it wants to go */
+	UPROPERTY(EditAnywhere, Category="Flight", meta = (ClampMin = 0))
+	float Steering = 2.5f;
+
+	/** Sudden jerks to a random side, like a fly */
+	UPROPERTY(EditAnywhere, Category="Flight", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float DartSpeed = 1300.0f;
+
+	/** Time between jerks, min and max */
+	UPROPERTY(EditAnywhere, Category="Flight")
+	FVector2D DartInterval = FVector2D(0.7f, 2.2f);
+
+	/** It keeps between these distances from the player */
+	UPROPERTY(EditAnywhere, Category="Flight")
+	FVector2D PlayerDistance = FVector2D(500.0f, 1800.0f);
+
+	/** Preferred height above the player, min and max */
+	UPROPERTY(EditAnywhere, Category="Flight")
+	FVector2D HeightAbovePlayer = FVector2D(-100.0f, 500.0f);
+
+	/** It pulls up if the ground is closer than this */
+	UPROPERTY(EditAnywhere, Category="Flight", meta = (ClampMin = 0, Units = "cm"))
+	float MinGroundClearance = 150.0f;
+
+	/** Push from one pellet */
+	UPROPERTY(EditAnywhere, Category="Hit", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float KnockPerPellet = 90.0f;
+
+	/** Splat materials, one is picked at random each time */
+	UPROPERTY(EditAnywhere, Category="Blood")
+	TArray<TObjectPtr<UMaterialInterface>> BloodDecals;
+
+	/** Chance that a pellet throws blood onto a surface behind the cube */
+	UPROPERTY(EditAnywhere, Category="Blood", meta = (ClampMin = 0, ClampMax = 1))
+	float HitSplatChance = 0.6f;
+
+	/** How far blood flies behind the cube on a hit */
+	UPROPERTY(EditAnywhere, Category="Blood", meta = (ClampMin = 0, Units = "cm"))
+	float HitSplatReach = 600.0f;
+
+	/** Splat size on a hit, min and max diameter */
+	UPROPERTY(EditAnywhere, Category="Blood")
+	FVector2D HitSplatSize = FVector2D(35.0f, 85.0f);
+
+	/** Splat size on the cube itself where a pellet went in */
+	UPROPERTY(EditAnywhere, Category="Blood")
+	FVector2D WoundSize = FVector2D(14.0f, 30.0f);
+
+	/** Spray out of the wound, X = shot direction */
+	UPROPERTY(EditAnywhere, Category="Blood")
+	TObjectPtr<UNiagaraSystem> HitSpray;
+
+	/** Burst on death, X = shot direction */
+	UPROPERTY(EditAnywhere, Category="Blood")
+	TObjectPtr<UNiagaraSystem> DeathBurst;
+
+	/** Splats thrown around on death */
+	UPROPERTY(EditAnywhere, Category="Blood", meta = (ClampMin = 0))
+	int32 DeathSplats = 18;
+
+	UPROPERTY(EditAnywhere, Category="Blood", meta = (ClampMin = 0, Units = "cm"))
+	float DeathSplatReach = 900.0f;
+
+	UPROPERTY(EditAnywhere, Category="Blood")
+	FVector2D DeathSplatSize = FVector2D(60.0f, 170.0f);
+
+	/** Chunks per edge: 3 = 27 pieces */
+	UPROPERTY(EditAnywhere, Category="Gibs", meta = (ClampMin = 1, ClampMax = 5))
+	int32 ChunksPerSide = 3;
+
+	/** Speed of chunks flying out from the middle */
+	UPROPERTY(EditAnywhere, Category="Gibs", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float ChunkBurstSpeed = 650.0f;
+
+	/** Extra speed of chunks along the killing shot */
+	UPROPERTY(EditAnywhere, Category="Gibs", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float ChunkShotPush = 900.0f;
+
+	UPROPERTY(EditAnywhere, Category="Gibs")
+	TSubclassOf<ACubeChunk> ChunkClass;
+
+	UPROPERTY(EditAnywhere, Category="Sound")
+	TArray<TObjectPtr<USoundBase>> HitSounds;
+
+	UPROPERTY(EditAnywhere, Category="Sound")
+	TObjectPtr<USoundBase> DeathSound;
+
+	/** Wet landing of a chunk */
+	UPROPERTY(EditAnywhere, Category="Sound")
+	TArray<TObjectPtr<USoundBase>> ChunkSounds;
+
+	/** The world freezes for a moment on a kill */
+	UPROPERTY(EditAnywhere, Category="Feel", meta = (ClampMin = 0, Units = "Seconds"))
+	float HitStopTime = 0.07f;
+
+	/** Game speed during the freeze */
+	UPROPERTY(EditAnywhere, Category="Feel", meta = (ClampMin = 0.001, ClampMax = 1))
+	float HitStopSpeed = 0.03f;
+
+	float Health = 0.0f;
+
+	bool bDead = false;
+
+	FVector Velocity = FVector::ZeroVector;
+
+	FRotator Spin = FRotator::ZeroRotator;
+
+	FRotator BaseSpin = FRotator::ZeroRotator;
+
+	/** Offsets into the noise, so cubes don't fly in sync */
+	FVector NoiseSeed = FVector::ZeroVector;
+
+	float PreferredHeight = 0.0f;
+
+	float NextDartTime = 0.0f;
+
+	float SpawnTime = 0.0f;
+
+	/** White flash on a hit, 1 = full */
+	float Flash = 0.0f;
+
+	/** Frame of the last spray and sound, so a shotgun blast makes one, not ten */
+	uint64 LastHitFrame = 0;
+
+public:
+
+	ACubeEnemy();
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+
+	UFUNCTION(BlueprintPure, Category="Cube")
+	bool IsDead() const { return bDead; }
+
+protected:
+
+	virtual void BeginPlay() override;
+
+	/** Random flight around the player */
+	void Fly(float DeltaSeconds);
+
+	/** One pellet went in */
+	void Bleed(const FHitResult& Hit, const FVector& ShotDirection);
+
+	/** Bursts into chunks and blood */
+	void Die(const FVector& ShotDirection);
+
+	/** Picks a random splat material, or none */
+	UMaterialInterface* PickSplat() const;
+};

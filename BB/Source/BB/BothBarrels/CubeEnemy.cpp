@@ -1,0 +1,300 @@
+// Both Barrels
+
+#include "CubeEnemy.h"
+#include "BloodSubsystem.h"
+#include "CubeChunk.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/DamageEvents.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraFunctionLibrary.h"
+#include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
+
+ACubeEnemy::ACubeEnemy()
+{
+	PrimaryActorTick.bCanEverTick = true;
+
+	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
+	RootComponent = Body;
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	Body->SetStaticMesh(Cube.Object);
+
+	// a pawn: pellets hit it, it bumps into walls and the player, blood splats don't land on other cubes
+	Body->SetCollisionProfileName(TEXT("Pawn"));
+	Body->SetGenerateOverlapEvents(false);
+
+	ChunkClass = ACubeChunk::StaticClass();
+}
+
+void ACubeEnemy::BeginPlay()
+{
+	Super::BeginPlay();
+
+	Health = MaxHealth;
+	SpawnTime = GetWorld()->GetTimeSeconds();
+
+	// the engine cube is 100 cm. Starts at zero and pops up in Tick
+	SetActorScale3D(FVector(0.01f));
+
+	Body->SetRenderCustomDepth(true);
+	Body->SetCustomDepthStencilValue(EnemyStencil);
+
+	NoiseSeed = FVector(FMath::FRandRange(0.0f, 1000.0f), FMath::FRandRange(0.0f, 1000.0f), FMath::FRandRange(0.0f, 1000.0f));
+	PreferredHeight = FMath::FRandRange(HeightAbovePlayer.X, HeightAbovePlayer.Y);
+	NextDartTime = SpawnTime + FMath::FRandRange(DartInterval.X, DartInterval.Y);
+
+	BaseSpin = FRotator(FMath::FRandRange(-60.0f, 60.0f), FMath::FRandRange(-90.0f, 90.0f), FMath::FRandRange(-60.0f, 60.0f));
+	Spin = BaseSpin;
+}
+
+void ACubeEnemy::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (bDead)
+	{
+		return;
+	}
+
+	// pop in: overshoots a little and settles
+	const float Age = GetWorld()->GetTimeSeconds() - SpawnTime;
+	const float Pop = Age < 0.35f ? FMath::InterpEaseOut(0.01f, 1.0f, Age / 0.35f, 3.0f) * (1.0f + 0.15f * FMath::Sin(Age / 0.35f * PI)) : 1.0f;
+	SetActorScale3D(FVector(Size / 100.0f * Pop));
+
+	Fly(DeltaSeconds);
+
+	// the hit flash fades fast, the material reads it as custom primitive data 1
+	if (Flash > 0.0f)
+	{
+		Flash = FMath::Max(Flash - DeltaSeconds * 8.0f, 0.0f);
+		Body->SetCustomPrimitiveDataFloat(1, Flash);
+	}
+}
+
+void ACubeEnemy::Fly(float DeltaSeconds)
+{
+	const FVector Location = GetActorLocation();
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	// wander: a smooth random direction from noise, flatter up and down than sideways
+	const float T = Now * WanderRate;
+	const FVector Wander(FMath::PerlinNoise1D(T + NoiseSeed.X), FMath::PerlinNoise1D(T + NoiseSeed.Y), 0.6f * FMath::PerlinNoise1D(T + NoiseSeed.Z));
+	FVector Desired = Wander.GetSafeNormal() * FlySpeed;
+
+	// keep around the player: pulled in when far, pushed out when close
+	if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+	{
+		const FVector ToPlayer = Player->GetActorLocation() + FVector(0.0f, 0.0f, PreferredHeight) - Location;
+		const float Distance = ToPlayer.Size();
+		const FVector Toward = ToPlayer / FMath::Max(Distance, 1.0f);
+
+		if (Distance > PlayerDistance.Y)
+		{
+			Desired += Toward * FlySpeed * FMath::Min((Distance - PlayerDistance.Y) / 500.0f, 2.0f);
+		}
+		else if (Distance < PlayerDistance.X)
+		{
+			Desired -= Toward * FlySpeed * 2.0f * (1.0f - Distance / PlayerDistance.X);
+		}
+	}
+
+	// pull up off the ground
+	FHitResult Ground;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CubeGround), false, this);
+
+	if (GetWorld()->LineTraceSingleByChannel(Ground, Location, Location - FVector(0.0f, 0.0f, MinGroundClearance + Size * 0.5f), ECC_WorldStatic, Params))
+	{
+		Desired.Z += FlySpeed * (1.0f - Ground.Time) * 2.0f;
+	}
+
+	Velocity = FMath::VInterpTo(Velocity, Desired, DeltaSeconds, Steering);
+
+	// a jerk to a random side now and then
+	if (Now >= NextDartTime)
+	{
+		Velocity += FMath::VRand() * DartSpeed;
+		NextDartTime = Now + FMath::FRandRange(DartInterval.X, DartInterval.Y);
+		Spin += FRotator(FMath::FRandRange(-200.0f, 200.0f), FMath::FRandRange(-200.0f, 200.0f), FMath::FRandRange(-200.0f, 200.0f));
+	}
+
+	// move, and bounce off whatever is in the way
+	FHitResult Hit;
+	AddActorWorldOffset(Velocity * DeltaSeconds, true, &Hit);
+
+	if (Hit.bBlockingHit)
+	{
+		Velocity = Velocity.MirrorByVector(Hit.ImpactNormal) * 0.7f;
+	}
+
+	// spinning calms down to its own pace after a hit or a jerk
+	AddActorLocalRotation(Spin * DeltaSeconds);
+	Spin = FMath::RInterpTo(Spin, BaseSpin, DeltaSeconds, 1.5f);
+}
+
+float ACubeEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+	if (bDead)
+	{
+		return 0.0f;
+	}
+
+	const float Damage = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+
+	FVector ShotDirection = DamageCauser ? (GetActorLocation() - DamageCauser->GetActorLocation()).GetSafeNormal() : FVector::ForwardVector;
+
+	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
+	{
+		const FPointDamageEvent& Point = static_cast<const FPointDamageEvent&>(DamageEvent);
+		ShotDirection = Point.ShotDirection.GetSafeNormal();
+		Bleed(Point.HitInfo, ShotDirection);
+	}
+
+	Health -= Damage;
+
+	// it gets rawer as it takes damage: the material shows more meat
+	Body->SetCustomPrimitiveDataFloat(0, FMath::Clamp(1.0f - Health / MaxHealth, 0.0f, 1.0f) * 0.7f);
+
+	if (Health <= 0.0f)
+	{
+		Die(ShotDirection);
+	}
+
+	return Damage;
+}
+
+void ACubeEnemy::Bleed(const FHitResult& Hit, const FVector& ShotDirection)
+{
+	UBloodSubsystem* Blood = GetWorld()->GetSubsystem<UBloodSubsystem>();
+
+	// knocked along the shot, spun by it
+	Velocity += ShotDirection * KnockPerPellet;
+	Spin += FRotator(FMath::FRandRange(-90.0f, 90.0f), FMath::FRandRange(-90.0f, 90.0f), FMath::FRandRange(-90.0f, 90.0f));
+	Flash = 1.0f;
+
+	if (Blood)
+	{
+		// a wound on the cube where the pellet went in
+		Blood->SplatOnSurface(PickSplat(), Hit, FMath::FRandRange(WoundSize.X, WoundSize.Y));
+
+		// blood thrown out the back onto whatever is behind: a little spread, falling a little
+		if (FMath::FRand() < HitSplatChance)
+		{
+			const FVector Direction = FMath::VRandCone(ShotDirection, FMath::DegreesToRadians(25.0f)) - FVector(0.0f, 0.0f, 0.25f);
+			Blood->SplatAlong(PickSplat(), Hit.ImpactPoint, Direction, HitSplatReach, FMath::FRandRange(HitSplatSize.X, HitSplatSize.Y), this);
+		}
+	}
+
+	// one spray and one sound per blast, not one per pellet
+	if (LastHitFrame == GFrameCounter)
+	{
+		return;
+	}
+
+	LastHitFrame = GFrameCounter;
+
+	if (HitSpray)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, HitSpray, Hit.ImpactPoint, ShotDirection.Rotation());
+	}
+
+	if (HitSounds.Num() > 0)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, HitSounds[FMath::RandRange(0, HitSounds.Num() - 1)], Hit.ImpactPoint, 1.0f, FMath::FRandRange(0.9f, 1.15f));
+	}
+}
+
+void ACubeEnemy::Die(const FVector& ShotDirection)
+{
+	bDead = true;
+
+	UWorld* World = GetWorld();
+	const FVector Center = GetActorLocation();
+	const FTransform CubeTransform = GetActorTransform();
+
+	Body->SetVisibility(false);
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	if (DeathBurst)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, DeathBurst, Center, ShotDirection.Rotation());
+	}
+
+	if (DeathSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, DeathSound, Center, 1.0f, FMath::FRandRange(0.92f, 1.08f));
+	}
+
+	// blood all around, more of it along the shot, and a pool right below
+	if (UBloodSubsystem* Blood = World->GetSubsystem<UBloodSubsystem>())
+	{
+		for (int32 Index = 0; Index < DeathSplats; ++Index)
+		{
+			const FVector Direction = FMath::VRand() + ShotDirection * 0.9f;
+			Blood->SplatAlong(PickSplat(), Center, Direction, DeathSplatReach, FMath::FRandRange(DeathSplatSize.X, DeathSplatSize.Y), this);
+		}
+
+		Blood->SplatAlong(PickSplat(), Center, FVector::DownVector, DeathSplatReach * 2.0f, DeathSplatSize.Y * 1.3f, this);
+	}
+
+	// burst into a grid of chunks, each flying out from the middle and along the shot
+	if (ChunkClass)
+	{
+		const float Step = Size / ChunksPerSide;
+
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+		for (int32 X = 0; X < ChunksPerSide; ++X)
+		{
+			for (int32 Y = 0; Y < ChunksPerSide; ++Y)
+			{
+				for (int32 Z = 0; Z < ChunksPerSide; ++Z)
+				{
+					const FVector Local = (FVector(X, Y, Z) + 0.5f) * Step - Size * 0.5f;
+					const FVector Location = CubeTransform.TransformPositionNoScale(Local);
+
+					ACubeChunk* Chunk = World->SpawnActor<ACubeChunk>(ChunkClass, Location, GetActorRotation(), SpawnParams);
+
+					if (!Chunk)
+					{
+						continue;
+					}
+
+					// inner pieces are rawer than the skin
+					const bool bInner = X > 0 && Y > 0 && Z > 0 && X < ChunksPerSide - 1 && Y < ChunksPerSide - 1 && Z < ChunksPerSide - 1;
+					const float Flesh = bInner ? 1.0f : FMath::FRandRange(0.3f, 0.75f);
+
+					Chunk->Init(Step * FMath::FRandRange(0.75f, 1.0f), Body->GetMaterial(0), Flesh, EnemyStencil, BloodDecals, ChunkSounds);
+
+					const FVector Out = (Location - Center).GetSafeNormal();
+					UStaticMeshComponent* ChunkMesh = Chunk->GetMesh();
+					ChunkMesh->SetPhysicsLinearVelocity(Velocity * 0.5f + Out * ChunkBurstSpeed * FMath::FRandRange(0.6f, 1.4f)
+						+ ShotDirection * ChunkShotPush * FMath::FRandRange(0.4f, 1.1f) + FVector(0.0f, 0.0f, 250.0f));
+					ChunkMesh->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * FMath::FRandRange(200.0f, 900.0f));
+				}
+			}
+		}
+	}
+
+	// hit stop: the world almost freezes for a moment. Timers run on game time, so the wait is scaled down too
+	if (HitStopTime > 0.0f)
+	{
+		UGameplayStatics::SetGlobalTimeDilation(this, HitStopSpeed);
+
+		FTimerHandle Handle;
+		World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(World, [World]()
+		{
+			UGameplayStatics::SetGlobalTimeDilation(World, 1.0f);
+		}), HitStopTime * HitStopSpeed, false);
+	}
+
+	SetLifeSpan(0.5f);
+}
+
+UMaterialInterface* ACubeEnemy::PickSplat() const
+{
+	return BloodDecals.Num() > 0 ? BloodDecals[FMath::RandRange(0, BloodDecals.Num() - 1)].Get() : nullptr;
+}

@@ -1,0 +1,46 @@
+// Both Barrels
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "BloodSubsystem.generated.h"
+
+class UDecalComponent;
+class UMaterialInterface;
+
+/**
+ *  Keeps the gore of one level under a limit: blood splats on surfaces and meat chunks on the floor.
+ *  When a new one comes over the limit, the oldest goes away.
+ */
+UCLASS()
+class BB_API UBloodSubsystem : public UWorldSubsystem
+{
+	GENERATED_BODY()
+
+public:
+
+	/** Most blood splats in the level at once */
+	int32 MaxSplats = 600;
+
+	/** Most meat chunks in the level at once */
+	int32 MaxChunks = 300;
+
+	/** Puts a splat of the given diameter on the surface the hit landed on. It rides along if that surface moves */
+	UDecalComponent* SplatOnSurface(UMaterialInterface* Material, const FHitResult& Hit, float Size);
+
+	/** Throws blood from Start along Direction. If it reaches a surface within Reach, a splat lands there. Returns true if it landed */
+	bool SplatAlong(UMaterialInterface* Material, const FVector& Start, const FVector& Direction, float Reach, float Size, const AActor* Ignore);
+
+	/** Counts a new chunk. If there are too many, the oldest one is asked to go */
+	void AddChunk(AActor* Chunk);
+
+private:
+
+	TArray<TWeakObjectPtr<UDecalComponent>> Splats;
+
+	/** Splats made so far, for the draw order */
+	int32 SplatCount = 0;
+
+	TArray<TWeakObjectPtr<AActor>> Chunks;
+};

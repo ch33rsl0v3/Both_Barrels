@@ -10,6 +10,7 @@
 #include "GameFramework/Pawn.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/DecalComponent.h"
+#include "CubeChunk.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -169,16 +170,22 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 
 void ADoubleBarrelShotgun::SpawnImpact(const FHitResult& Hit, bool bWithEffect)
 {
+	// flesh bleeds by itself: no sparks and no holes in pawns or meat chunks
+	if (Cast<APawn>(Hit.GetActor()) || Cast<ACubeChunk>(Hit.GetActor()))
+	{
+		return;
+	}
+
 	// sparks thrown off the surface
 	if (ImpactEffect && bWithEffect)
 	{
 		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, ImpactEffect, Hit.ImpactPoint, Hit.ImpactNormal.Rotation());
 	}
 
-	// a hole, but not in characters
+	// a hole
 	UPrimitiveComponent* Surface = Hit.GetComponent();
 
-	if (!BulletHoleMaterial || !Surface || Cast<APawn>(Hit.GetActor()))
+	if (!BulletHoleMaterial || !Surface)
 	{
 		return;
 	}
