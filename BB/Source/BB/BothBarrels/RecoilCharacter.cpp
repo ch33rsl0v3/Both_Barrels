@@ -339,7 +339,27 @@ void ARecoilCharacter::TopUpTestEnemies()
 
 	// somewhere around and above the player, in free space
 	const FVector Around = FRotator(0.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f).Vector() * FMath::FRandRange(900.0f, 1800.0f);
-	const FVector Location = GetActorLocation() + Around + FVector(0.0f, 0.0f, FMath::FRandRange(200.0f, 600.0f));
+	const FVector Start = GetActorLocation();
+	FVector Location = Start + Around + FVector(0.0f, 0.0f, FMath::FRandRange(200.0f, 600.0f));
+
+	// never behind a wall or the arena barrier: if something is in the way, the cube appears in front of it
+	FCollisionObjectQueryParams Blockers;
+	Blockers.AddObjectTypesToQuery(ECC_WorldStatic);
+	Blockers.AddObjectTypesToQuery(ECC_WorldDynamic);
+	Blockers.AddObjectTypesToQuery(ECC_Destructible);
+
+	FHitResult Hit;
+
+	if (GetWorld()->LineTraceSingleByObjectType(Hit, Start, Location, Blockers, FCollisionQueryParams(SCENE_QUERY_STAT(TestEnemySpawn), false, this)))
+	{
+		// too close to us once pulled in front of the wall: try another spot next time
+		if (Hit.Distance < 600.0f)
+		{
+			return;
+		}
+
+		Location = Hit.Location - (Location - Start).GetSafeNormal() * 150.0f;
+	}
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;

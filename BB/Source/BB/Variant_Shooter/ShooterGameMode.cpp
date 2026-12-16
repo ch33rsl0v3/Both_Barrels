@@ -14,8 +14,8 @@ void AShooterGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// create the UI
-	if ((ShooterUI = CreateWidget<UShooterUI>(UGameplayStatics::GetPlayerController(GetWorld(), 0), ShooterUIClass)))
+	// create the UI, if the game mode has one (Both Barrels has no team score)
+	if (ShooterUIClass && (ShooterUI = CreateWidget<UShooterUI>(UGameplayStatics::GetPlayerController(GetWorld(), 0), ShooterUIClass)))
 	{
 		ShooterUI->AddToViewport(0);
 	}
