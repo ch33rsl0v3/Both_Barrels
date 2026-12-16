@@ -81,6 +81,7 @@ void ACubeEnemy::Tick(float DeltaSeconds)
 	{
 		Flash = FMath::Max(Flash - DeltaSeconds * 8.0f, 0.0f);
 		Body->SetCustomPrimitiveDataFloat(1, Flash);
+		Jaw->SetCustomPrimitiveDataFloat(1, Flash);
 	}
 }
 
@@ -199,6 +200,7 @@ float ACubeEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent
 
 	// it gets rawer as it takes damage: the material shows more meat
 	Body->SetCustomPrimitiveDataFloat(0, FMath::Clamp(1.0f - Health / MaxHealth, 0.0f, 1.0f) * 0.7f);
+	Jaw->SetCustomPrimitiveDataFloat(0, FMath::Clamp(1.0f - Health / MaxHealth, 0.0f, 1.0f) * 0.7f);
 
 	if (Health <= 0.0f)
 	{

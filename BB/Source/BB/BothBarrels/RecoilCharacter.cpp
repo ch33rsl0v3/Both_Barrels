@@ -384,7 +384,20 @@ void ARecoilCharacter::TopUpTestEnemies()
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
 
-	if (AActor* Enemy = GetWorld()->SpawnActor<AActor>(TestEnemyClass, Location, FRotator(0.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f), Params))
+	// now and then the rare one, but only a few of them alive at a time
+	TSubclassOf<AActor> Class = TestEnemyClass;
+
+	if (RareEnemyClass && FMath::FRand() < RareEnemyChance)
+	{
+		const int32 RareAlive = TestEnemies.FilterByPredicate([this](const TWeakObjectPtr<AActor>& Enemy) { return Enemy->IsA(RareEnemyClass); }).Num();
+
+		if (RareAlive < MaxRareEnemies)
+		{
+			Class = RareEnemyClass;
+		}
+	}
+
+	if (AActor* Enemy = GetWorld()->SpawnActor<AActor>(Class, Location, FRotator(0.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f), Params))
 	{
 		TestEnemies.Add(Enemy);
 	}

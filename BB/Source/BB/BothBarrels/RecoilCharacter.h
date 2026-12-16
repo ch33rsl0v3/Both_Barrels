@@ -165,6 +165,18 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Test", meta = (ClampMin = 0))
 	int32 TestEnemyCount = 0;
 
+	/** A rare, nastier enemy that sometimes comes instead of the usual one */
+	UPROPERTY(EditAnywhere, Category="Test")
+	TSubclassOf<AActor> RareEnemyClass;
+
+	/** Chance that a new test enemy is the rare one */
+	UPROPERTY(EditAnywhere, Category="Test", meta = (ClampMin = 0, ClampMax = 1))
+	float RareEnemyChance = 0.1f;
+
+	/** Never more rare enemies than this at once */
+	UPROPERTY(EditAnywhere, Category="Test", meta = (ClampMin = 0))
+	int32 MaxRareEnemies = 1;
+
 	TArray<TWeakObjectPtr<AActor>> TestEnemies;
 
 	FTimerHandle TestEnemyTimer;
