@@ -115,6 +115,10 @@ public:
 	UFUNCTION(Exec)
 	void BarrelLength(float Length);
 
+	/** Console: Skin 1 (0 = stock, then the other paint jobs) */
+	UFUNCTION(Exec)
+	void Skin(int32 Index);
+
 	/** Console: ReloadTime 0.6 (upgrade test: seconds per reload) */
 	UFUNCTION(Exec)
 	void ReloadTime(float Seconds);

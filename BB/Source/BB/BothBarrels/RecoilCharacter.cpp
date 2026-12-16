@@ -150,6 +150,14 @@ void ARecoilCharacter::LightStep(bool bEnabled)
 	bLightStep = bEnabled;
 }
 
+void ARecoilCharacter::Skin(int32 Index)
+{
+	if (Shotgun)
+	{
+		Shotgun->SetSkin(Index);
+	}
+}
+
 void ARecoilCharacter::ReloadTime(float Seconds)
 {
 	if (Shotgun)

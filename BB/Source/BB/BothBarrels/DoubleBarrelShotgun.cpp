@@ -227,6 +227,19 @@ void ADoubleBarrelShotgun::FinishReload()
 	WeaponOwner->UpdateWeaponHUD(CurrentBullets, MagazineSize);
 }
 
+void ADoubleBarrelShotgun::SetSkin(int32 Index)
+{
+	if (!Skins.IsValidIndex(Index))
+	{
+		return;
+	}
+
+	SkinIndex = Index;
+
+	// the model may be swapped on upgrades too, so the blueprint puts the skin on whenever it rebuilds the gun
+	BP_OnUpgradesChanged();
+}
+
 void ADoubleBarrelShotgun::SetReloadTime(float Seconds)
 {
 	ReloadTime = FMath::Clamp(Seconds, 0.1f, 5.0f);

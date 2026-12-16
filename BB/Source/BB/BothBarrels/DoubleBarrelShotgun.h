@@ -41,6 +41,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 0.1, ClampMax = 5, Units = "Seconds"))
 	float ReloadTime = 0.9f;
 
+	/** Paint jobs the gun can wear, the first one is the stock look */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Skins")
+	TArray<TObjectPtr<UMaterialInterface>> Skins;
+
+	/** Which of the Skins is on */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Skins", meta = (ClampMin = 0))
+	int32 SkinIndex = 0;
+
 	/** Pause after the last shell before the gun reloads by itself, so the kick has time to play */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun", meta = (ClampMin = 0, Units = "Seconds"))
 	float AutoReloadDelay = 0.15f;
@@ -119,6 +127,14 @@ public:
 	UFUNCTION(BlueprintPure, Category="Shotgun")
 	bool IsReloading() const { return bReloading; }
 
+	/** Puts on one of the Skins */
+	UFUNCTION(BlueprintCallable, Category="Shotgun|Skins")
+	void SetSkin(int32 Index);
+
+	/** The skin material to wear, or nothing when no skins are set */
+	UFUNCTION(BlueprintPure, Category="Shotgun|Skins")
+	UMaterialInterface* GetSkin() const { return Skins.IsValidIndex(SkinIndex) ? Skins[SkinIndex].Get() : nullptr; }
+
 	/** Upgrade: how long a reload takes */
 	UFUNCTION(BlueprintCallable, Category="Shotgun|Upgrades")
 	void SetReloadTime(float Seconds);
@@ -170,7 +186,7 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category="Shotgun", meta = (DisplayName = "On Reload Started"))
 	void BP_OnReloadStarted(float Duration);
 
-	/** Hook for the upgrade visuals: barrel count or length changed */
+	/** Hook for the gun visuals: barrel count, length or skin changed */
 	UFUNCTION(BlueprintImplementableEvent, Category="Shotgun", meta = (DisplayName = "On Upgrades Changed"))
 	void BP_OnUpgradesChanged();
 
