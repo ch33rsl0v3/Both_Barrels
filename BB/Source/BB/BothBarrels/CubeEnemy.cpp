@@ -32,7 +32,31 @@ ACubeEnemy::ACubeEnemy()
 	Jaw->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Jaw->SetGenerateOverlapEvents(false);
 
+	for (TObjectPtr<UStaticMeshComponent>* Wing : { &WingRight, &WingLeft })
+	{
+		*Wing = CreateDefaultSubobject<UStaticMeshComponent>(Wing == &WingRight ? TEXT("WingRight") : TEXT("WingLeft"));
+		(*Wing)->SetupAttachment(Body);
+		(*Wing)->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		(*Wing)->SetGenerateOverlapEvents(false);
+		(*Wing)->SetCastShadow(true);
+	}
+
 	ChunkClass = ACubeChunk::StaticClass();
+}
+
+void ACubeEnemy::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+
+	// the left wing is the right one mirrored across the body
+	WingRight->SetStaticMesh(WingMesh);
+	WingLeft->SetStaticMesh(WingMesh);
+	WingRight->SetRelativeLocation(WingShoulder);
+	WingLeft->SetRelativeLocation(FVector(WingShoulder.X, -WingShoulder.Y, WingShoulder.Z));
+	WingRight->SetRelativeScale3D(FVector(WingScale));
+	WingLeft->SetRelativeScale3D(FVector(WingScale, -WingScale, WingScale));
+	WingPhase = 0.0f;
+	FlapWings(0.0f);
 }
 
 void ACubeEnemy::BeginPlay()
@@ -49,6 +73,11 @@ void ACubeEnemy::BeginPlay()
 	Body->SetCustomDepthStencilValue(EnemyStencil);
 	Jaw->SetRenderCustomDepth(true);
 	Jaw->SetCustomDepthStencilValue(EnemyStencil);
+	WingRight->SetRenderCustomDepth(true);
+	WingRight->SetCustomDepthStencilValue(EnemyStencil);
+	WingLeft->SetRenderCustomDepth(true);
+	WingLeft->SetCustomDepthStencilValue(EnemyStencil);
+	WingPhase = FMath::FRand();
 
 	NoiseSeed = FVector(FMath::FRandRange(0.0f, 1000.0f), FMath::FRandRange(0.0f, 1000.0f), FMath::FRandRange(0.0f, 1000.0f));
 	PreferredHeight = FMath::FRandRange(HeightAbovePlayer.X, HeightAbovePlayer.Y);
@@ -75,6 +104,7 @@ void ACubeEnemy::Tick(float DeltaSeconds)
 
 	Fly(DeltaSeconds);
 	MoveJaw(DeltaSeconds);
+	FlapWings(DeltaSeconds);
 
 	// the hit flash fades fast, the material reads it as custom primitive data 1
 	if (Flash > 0.0f)
@@ -82,6 +112,8 @@ void ACubeEnemy::Tick(float DeltaSeconds)
 		Flash = FMath::Max(Flash - DeltaSeconds * 8.0f, 0.0f);
 		Body->SetCustomPrimitiveDataFloat(1, Flash);
 		Jaw->SetCustomPrimitiveDataFloat(1, Flash);
+		WingRight->SetCustomPrimitiveDataFloat(1, Flash);
+		WingLeft->SetCustomPrimitiveDataFloat(1, Flash);
 	}
 }
 
@@ -178,6 +210,27 @@ void ACubeEnemy::MoveJaw(float DeltaSeconds)
 	Jaw->SetRelativeRotation(FRotator(-JawOpenAngle * Open, 0.0f, 0.0f));
 }
 
+void ACubeEnemy::FlapWings(float DeltaSeconds)
+{
+	if (!WingMesh)
+	{
+		return;
+	}
+
+	// beats faster the faster it flies; a hit makes it flail
+	const float Hurry = FMath::Clamp(Velocity.Size() / FMath::Max(FlySpeed, 1.0f), 0.0f, 2.0f);
+	WingPhase = FMath::Fmod(WingPhase + DeltaSeconds * WingFlapRate * (0.75f + 0.45f * Hurry + Scream), 1.0f);
+
+	// a quick hard downstroke and a slower upstroke: the sine is pushed toward the bottom of the beat
+	const float Wave = FMath::Sin(WingPhase * 2.0f * PI);
+	const float Beat = Wave >= 0.0f ? Wave : -FMath::Pow(-Wave, 0.6f);
+	const float Up = WingDihedral + WingFlapAngle * Beat;
+
+	// the right wing reaches along +Y, where a positive roll lowers it; the mirrored left one is the other way round
+	WingRight->SetRelativeRotation(FRotator(0.0f, -WingSweep, -Up));
+	WingLeft->SetRelativeRotation(FRotator(0.0f, WingSweep, Up));
+}
+
 float ACubeEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
 	if (bDead)
@@ -201,6 +254,8 @@ float ACubeEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent
 	// it gets rawer as it takes damage: the material shows more meat
 	Body->SetCustomPrimitiveDataFloat(0, FMath::Clamp(1.0f - Health / MaxHealth, 0.0f, 1.0f) * 0.7f);
 	Jaw->SetCustomPrimitiveDataFloat(0, FMath::Clamp(1.0f - Health / MaxHealth, 0.0f, 1.0f) * 0.7f);
+	WingRight->SetCustomPrimitiveDataFloat(0, FMath::Clamp(1.0f - Health / MaxHealth, 0.0f, 1.0f) * 0.7f);
+	WingLeft->SetCustomPrimitiveDataFloat(0, FMath::Clamp(1.0f - Health / MaxHealth, 0.0f, 1.0f) * 0.7f);
 
 	if (Health <= 0.0f)
 	{
@@ -288,6 +343,8 @@ void ACubeEnemy::Die(const FVector& ShotDirection)
 
 	if (ChunkClass)
 	{
+		ThrowWings(ShotDirection);
+
 		if (GibPieces.Num() > 0)
 		{
 			ThrowPieces(ShotDirection);
@@ -359,6 +416,37 @@ void ACubeEnemy::ThrowCubeGrid(const FVector& ShotDirection)
 				ChunkMesh->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * FMath::FRandRange(200.0f, 900.0f));
 			}
 		}
+	}
+}
+
+void ACubeEnemy::ThrowWings(const FVector& ShotDirection)
+{
+	if (!WingMesh)
+	{
+		return;
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	for (UStaticMeshComponent* Wing : { WingRight.Get(), WingLeft.Get() })
+	{
+		const FTransform WingTransform = Wing->GetComponentTransform();
+		ACubeChunk* Chunk = GetWorld()->SpawnActor<ACubeChunk>(ChunkClass, WingTransform.GetLocation(), WingTransform.Rotator(), SpawnParams);
+
+		if (!Chunk)
+		{
+			continue;
+		}
+
+		Chunk->InitPiece(WingMesh, WingTransform.GetScale3D(), Wing->GetMaterial(0), nullptr, 0.0f, EnemyStencil, BloodDecals, ChunkSounds);
+
+		// torn off sideways, tumbling like a leaf
+		const FVector Out = (Wing->Bounds.Origin - GetActorLocation()).GetSafeNormal();
+		UStaticMeshComponent* ChunkMesh = Chunk->GetMesh();
+		ChunkMesh->SetPhysicsLinearVelocity(Velocity * 0.5f + Out * ChunkBurstSpeed * 0.8f + ShotDirection * ChunkShotPush * 0.5f + FVector(0.0f, 0.0f, 300.0f));
+		ChunkMesh->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * FMath::FRandRange(300.0f, 700.0f));
+		ChunkMesh->SetLinearDamping(1.5f);
 	}
 }
 

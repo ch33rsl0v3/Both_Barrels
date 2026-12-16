@@ -29,6 +29,13 @@ class BB_API ACubeEnemy : public APawn
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UStaticMeshComponent> Jaw;
 
+	/** Optional wings: give them a mesh whose origin is the shoulder, the span along +Y. The left one is the right mirrored */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> WingRight;
+
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> WingLeft;
+
 protected:
 
 	/** Edge of the cube */
@@ -93,6 +100,34 @@ protected:
 	/** Chatters per second */
 	UPROPERTY(EditAnywhere, Category="Jaw", meta = (ClampMin = 0))
 	float JawChatterRate = 7.0f;
+
+	/** The wing mesh; empty = no wings */
+	UPROPERTY(EditAnywhere, Category="Wings")
+	TObjectPtr<UStaticMesh> WingMesh;
+
+	/** Where the right shoulder is on the body; the left one is mirrored */
+	UPROPERTY(EditAnywhere, Category="Wings", meta = (MakeEditWidget))
+	FVector WingShoulder = FVector(-10.0f, 30.0f, 10.0f);
+
+	/** Wing size against the body */
+	UPROPERTY(EditAnywhere, Category="Wings", meta = (ClampMin = 0.05))
+	float WingScale = 1.0f;
+
+	/** Wingbeats per second while it cruises; darting beats faster */
+	UPROPERTY(EditAnywhere, Category="Wings", meta = (ClampMin = 0))
+	float WingFlapRate = 4.0f;
+
+	/** How far a wing swings up and down from the middle, degrees */
+	UPROPERTY(EditAnywhere, Category="Wings", meta = (ClampMin = 0, ClampMax = 89))
+	float WingFlapAngle = 38.0f;
+
+	/** Middle of the beat: above zero the wings ride up in a V, degrees */
+	UPROPERTY(EditAnywhere, Category="Wings", meta = (ClampMin = -60, ClampMax = 60))
+	float WingDihedral = 12.0f;
+
+	/** Swept back from straight out to the side, degrees */
+	UPROPERTY(EditAnywhere, Category="Wings", meta = (ClampMin = -60, ClampMax = 60))
+	float WingSweep = 15.0f;
 
 	/** Push from one pellet */
 	UPROPERTY(EditAnywhere, Category="Hit", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
@@ -200,6 +235,9 @@ protected:
 	/** White flash on a hit, 1 = full */
 	float Flash = 0.0f;
 
+	/** Where the wings are in their beat, in beats */
+	float WingPhase = 0.0f;
+
 	/** Jaw thrown wide open by a hit, 1 = full, fades */
 	float Scream = 0.0f;
 
@@ -218,6 +256,9 @@ public:
 	bool IsDead() const { return bDead; }
 
 protected:
+
+	/** Puts the wings on, so they show in the editor too */
+	virtual void OnConstruction(const FTransform& Transform) override;
 
 	virtual void BeginPlay() override;
 
@@ -238,6 +279,12 @@ protected:
 
 	/** Jaw chatter and screams */
 	void MoveJaw(float DeltaSeconds);
+
+	/** Wingbeats */
+	void FlapWings(float DeltaSeconds);
+
+	/** The wings come off and fall on their own */
+	void ThrowWings(const FVector& ShotDirection);
 
 	/** Picks a random splat material, or none */
 	UMaterialInterface* PickSplat() const;
