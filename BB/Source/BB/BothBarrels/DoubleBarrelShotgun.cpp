@@ -219,6 +219,16 @@ void ADoubleBarrelShotgun::StartReload()
 	BP_OnReloadStarted(ReloadTime);
 }
 
+float ADoubleBarrelShotgun::GetReloadProgress() const
+{
+	if (!bReloading)
+	{
+		return 0.0f;
+	}
+
+	return FMath::Clamp(GetWorldTimerManager().GetTimerElapsed(ReloadTimer) / ReloadTime, 0.0f, 1.0f);
+}
+
 void ADoubleBarrelShotgun::FinishReload()
 {
 	bReloading = false;

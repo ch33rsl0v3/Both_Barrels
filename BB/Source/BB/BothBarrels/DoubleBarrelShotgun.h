@@ -127,6 +127,14 @@ public:
 	UFUNCTION(BlueprintPure, Category="Shotgun")
 	bool IsReloading() const { return bReloading; }
 
+	/** How far the reload is, 0 to 1. 0 when not reloading */
+	UFUNCTION(BlueprintPure, Category="Shotgun")
+	float GetReloadProgress() const;
+
+	/** How many barrels are loaded right now */
+	UFUNCTION(BlueprintPure, Category="Shotgun")
+	int32 GetShellCount() const { return CurrentBullets; }
+
 	/** Puts on one of the Skins */
 	UFUNCTION(BlueprintCallable, Category="Shotgun|Skins")
 	void SetSkin(int32 Index);

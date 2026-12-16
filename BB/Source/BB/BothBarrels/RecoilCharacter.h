@@ -85,6 +85,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	void DoReload();
 
+	/** The shotgun in hand, for the HUD. Can be empty */
+	UFUNCTION(BlueprintPure, Category="Weapons")
+	ADoubleBarrelShotgun* GetShotgun() const { return Shotgun; }
+
 	/** Throws the character opposite to where it's looking */
 	UFUNCTION(BlueprintCallable, Category="Recoil")
 	void ApplyRecoil(float Strength);
