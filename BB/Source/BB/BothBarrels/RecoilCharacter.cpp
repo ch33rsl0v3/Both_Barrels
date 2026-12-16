@@ -155,8 +155,6 @@ void ARecoilCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
-	UpdateSlosh(DeltaSeconds);
-
 	if (bChoosing)
 	{
 		UpdateWindows();
@@ -165,14 +163,6 @@ void ARecoilCharacter::Tick(float DeltaSeconds)
 	if (bStuck)
 	{
 		UpdateWallStick(DeltaSeconds);
-	}
-
-	// bat wings: holding jump caps the fall speed
-	UCharacterMovementComponent* Movement = GetCharacterMovement();
-
-	if (bBatWings && bGliding && Movement->IsFalling() && Movement->Velocity.Z < -GlideFallSpeed)
-	{
-		Movement->Velocity.Z = FMath::FInterpTo(Movement->Velocity.Z, -GlideFallSpeed, DeltaSeconds, 8.0f);
 	}
 }
 
@@ -210,21 +200,9 @@ void ARecoilCharacter::DoMove(float Right, float Forward)
 
 void ARecoilCharacter::DoJumpStart()
 {
-	bGliding = true;
-
 	if (bLightStep)
 	{
 		Super::DoJumpStart();
-	}
-}
-
-void ARecoilCharacter::DoJumpEnd()
-{
-	bGliding = false;
-
-	if (bLightStep)
-	{
-		Super::DoJumpEnd();
 	}
 }
 
@@ -773,40 +751,13 @@ void ARecoilCharacter::ApplyUpgrade(const FUpgradeCard& Card)
 		break;
 
 	case EUpgradeKind::BatWings:
-		// glide, but the air brakes you harder
+		// lighter: weaker gravity, always on
 		bBatWings = true;
-		AirBraking *= 2.0f;
+		FlyGravityScale *= BatWingsGravity;
 		break;
 	}
 
 	ApplyMovementSettings();
-}
-
-void ARecoilCharacter::UpdateSlosh(float DeltaSeconds)
-{
-	if (DeltaSeconds <= 0.0f)
-	{
-		return;
-	}
-
-	// how much our speed jumped this frame. A shot is a big jump, a landing too
-	const FVector Velocity = GetVelocity();
-	const FVector Jolt = Velocity - LastVelocity;
-	LastVelocity = Velocity;
-
-	// thrown to the right, the blood stays behind: its front leans left. Then it swings back like a spring
-	const FVector Right = FRotationMatrix(FRotator(0.0f, GetControlRotation().Yaw, 0.0f)).GetScaledAxis(EAxis::Y);
-	SloshLagSpeed -= FVector::DotProduct(Jolt, Right) * SloshSwing;
-	SloshLagSpeed += (-SloshLag * 60.0f - SloshLagSpeed * 3.2f) * DeltaSeconds;
-	SloshLag = FMath::Clamp(SloshLag + SloshLagSpeed * DeltaSeconds, -1.2f, 1.2f);
-
-	// every jolt makes waves, they calm down by themselves
-	SloshWave = FMath::Min(SloshWave + Jolt.Size() * SloshWaves, 0.45f) * FMath::Exp(-DeltaSeconds * 1.8f);
-	SloshPhase += DeltaSeconds * (6.0f + SloshWave * 20.0f);
-
-	// the shown level runs after the real one; full while choosing, then it drains
-	const float Target = bChoosing ? 1.0f : FMath::Clamp(BloodAmount / BloodForLevel(), 0.0f, 1.0f);
-	ShownBlood = FMath::FInterpTo(ShownBlood, Target, DeltaSeconds, 5.0f);
 }
 
 // ---------- gecko ----------

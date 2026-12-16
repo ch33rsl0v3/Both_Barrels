@@ -232,23 +232,8 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Level|Thermometer")
 	TObjectPtr<UMaterialInterface> ThermometerMaterial;
 
-	/** How hard a sideways throw swings the blood front */
-	UPROPERTY(EditAnywhere, Category="Level|Thermometer")
-	float SloshSwing = 0.006f;
-
-	/** How much a throw makes waves */
-	UPROPERTY(EditAnywhere, Category="Level|Thermometer")
-	float SloshWaves = 0.0003f;
-
 	float BloodAmount = 0.0f;
 	int32 Level = 1;
-	float ShownBlood = 0.0f;
-
-	float SloshLag = 0.0f;
-	float SloshLagSpeed = 0.0f;
-	float SloshWave = 0.0f;
-	float SloshPhase = 0.0f;
-	FVector LastVelocity = FVector::ZeroVector;
 
 	bool bChoosing = false;
 
@@ -287,14 +272,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Mutations|Gecko", meta = (ClampMin = 0, Units = "Seconds"))
 	float GeckoRestick = 0.3f;
 
-	/** Bat wings: fall speed while gliding */
-	UPROPERTY(EditAnywhere, Category="Mutations|Bat Wings", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
-	float GlideFallSpeed = 250.0f;
+	/** Bat wings: gravity is multiplied by this */
+	UPROPERTY(EditAnywhere, Category="Mutations|Bat Wings", meta = (ClampMin = 0.1, ClampMax = 1))
+	float BatWingsGravity = 0.75f;
 
 	bool bStuck = false;
 	FVector WallNormal = FVector::ZeroVector;
 	float UnstuckTime = -100.0f;
-	bool bGliding = false;
 
 	FTimerHandle OtherworldTimer;
 	float OtherworldFrom = 0.0f;
@@ -384,20 +368,12 @@ public:
 	UFUNCTION(Exec)
 	void MusicVol(float Volume);
 
-	/** Blood as a share of the next level, 0 to 1, smoothed for the thermometer */
+	/** Blood as a share of the next level, 0 to 1. Full while the windows hang */
 	UFUNCTION(BlueprintPure, Category="Level")
-	float GetShownBlood() const { return ShownBlood; }
+	float GetBloodFill() const { return bChoosing ? 1.0f : FMath::Clamp(BloodAmount / BloodForLevel(), 0.0f, 1.0f); }
 
 	UFUNCTION(BlueprintPure, Category="Level")
 	int32 GetBloodLevel() const { return Level; }
-
-	/** Blood front lean in the thermometer, about -1 to 1 */
-	float GetSloshLag() const { return SloshLag; }
-
-	/** Wave height on the blood in the thermometer */
-	float GetSloshWave() const { return SloshWave; }
-
-	float GetSloshPhase() const { return SloshPhase; }
 
 	/** True while the three windows hang and the world crawls */
 	UFUNCTION(BlueprintPure, Category="Level")
@@ -416,9 +392,6 @@ public:
 	/** Console: Take 4 (takes card 4 of the pool right away) */
 	UFUNCTION(Exec)
 	void Take(int32 CardIndex);
-
-	/** Bat wings: glide while held */
-	virtual void DoJumpEnd() override;
 
 	/** Gecko: a wall hit in flight sticks */
 	virtual void NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UPrimitiveComponent* OtherComp, bool bSelfMoved, FVector HitLocation, FVector HitNormal, FVector NormalImpulse, const FHitResult& Hit) override;
@@ -461,9 +434,6 @@ protected:
 
 	/** Does what the card says */
 	void ApplyUpgrade(const FUpgradeCard& Card);
-
-	/** Blood front lean and waves from how the player is thrown */
-	void UpdateSlosh(float DeltaSeconds);
 
 	/** Gecko: hold on to the wall */
 	void StickToWall(const FVector& Normal);
