@@ -10,9 +10,6 @@
 
 ARecoilCharacter::ARecoilCharacter()
 {
-	// ground reload counts time
-	PrimaryActorTick.bCanEverTick = true;
-
 	// no body: hide the arms and the full body mesh, the player only sees the shotgun
 	GetFirstPersonMesh()->SetVisibility(false);
 	GetMesh()->SetVisibility(false);
@@ -43,6 +40,7 @@ void ARecoilCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))
 	{
 		EnhancedInputComponent->BindAction(FireBothAction, ETriggerEvent::Started, this, &ARecoilCharacter::DoFireBoth);
+		EnhancedInputComponent->BindAction(ReloadAction, ETriggerEvent::Started, this, &ARecoilCharacter::DoReload);
 	}
 }
 
@@ -56,59 +54,6 @@ void ARecoilCharacter::ApplyMovementSettings()
 
 	// no steering in the air, only recoil
 	Movement->AirControl = 0.0f;
-}
-
-void ARecoilCharacter::Tick(float DeltaSeconds)
-{
-	Super::Tick(DeltaSeconds);
-
-	const bool bCanGroundReload = Shotgun && !Shotgun->IsFull() && GroundReloadTime > 0.0f && GetCharacterMovement()->IsMovingOnGround();
-
-	if (!bCanGroundReload)
-	{
-		GroundReloadProgress = 0.0f;
-		return;
-	}
-
-	GroundReloadProgress += DeltaSeconds;
-
-	if (GroundReloadProgress >= GroundReloadTime)
-	{
-		GroundReloadProgress = 0.0f;
-		Reload(1, false);
-	}
-}
-
-void ARecoilCharacter::MoveBlockedBy(const FHitResult& Impact)
-{
-	Super::MoveBlockedBy(Impact);
-
-	// floor doesn't count, it has its own slow reload
-	if (Impact.ImpactNormal.Z > WallMaxNormalZ)
-	{
-		return;
-	}
-
-	// bumping into enemies doesn't count either
-	if (Cast<APawn>(Impact.GetActor()))
-	{
-		return;
-	}
-
-	if (Shotgun && !Shotgun->IsFull())
-	{
-		Reload(Shotgun->GetMagazineSize(), true);
-	}
-}
-
-void ARecoilCharacter::Reload(int32 Shells, bool bFromWall)
-{
-	const int32 Added = Shotgun->AddShells(Shells);
-
-	if (Added > 0)
-	{
-		BP_OnReloaded(Added, bFromWall);
-	}
 }
 
 void ARecoilCharacter::DoMove(float Right, float Forward)
@@ -133,6 +78,14 @@ void ARecoilCharacter::DoFireBoth()
 	{
 		// right mouse empties every loaded barrel at once
 		Shotgun->FireBarrels(Shotgun->GetBarrelCount());
+	}
+}
+
+void ARecoilCharacter::DoReload()
+{
+	if (Shotgun && !IsDead())
+	{
+		Shotgun->StartReload();
 	}
 }
 
@@ -197,9 +150,12 @@ void ARecoilCharacter::LightStep(bool bEnabled)
 	bLightStep = bEnabled;
 }
 
-void ARecoilCharacter::GroundReload(float SecondsPerShell)
+void ARecoilCharacter::ReloadTime(float Seconds)
 {
-	GroundReloadTime = FMath::Max(0.0f, SecondsPerShell);
+	if (Shotgun)
+	{
+		Shotgun->SetReloadTime(Seconds);
+	}
 }
 
 void ARecoilCharacter::Barrels(int32 Count)

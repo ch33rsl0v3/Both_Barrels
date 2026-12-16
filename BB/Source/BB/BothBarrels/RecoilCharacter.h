@@ -11,8 +11,7 @@ class UInputAction;
 
 /**
  *  A character with no legs. The only way to move is shotgun recoil.
- *  Left mouse fires one barrel, right mouse fires both.
- *  Touching a wall reloads both barrels at once, standing on the ground reloads slowly.
+ *  Left mouse fires one barrel, right mouse fires both, R reloads early.
  */
 UCLASS(abstract)
 class BB_API ARecoilCharacter : public AShooterCharacter
@@ -24,6 +23,10 @@ protected:
 	/** Fire both barrels at once */
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* FireBothAction;
+
+	/** Reload before the gun is empty */
+	UPROPERTY(EditAnywhere, Category="Input")
+	UInputAction* ReloadAction;
 
 	/** Weapon given on spawn */
 	UPROPERTY(EditAnywhere, Category="Weapons")
@@ -53,14 +56,6 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Camera", meta = (Units = "cm"))
 	float EyeHeight = 64.0f;
 
-	/** Surfaces with normal Z below this count as walls (floor is 1, wall is 0, ceiling is -1) */
-	UPROPERTY(EditAnywhere, Category="Reload", meta = (ClampMin = -1, ClampMax = 1))
-	float WallMaxNormalZ = 0.5f;
-
-	/** Seconds on the ground per shell. 0 = no ground reload, walls only */
-	UPROPERTY(EditAnywhere, Category="Reload", meta = (ClampMin = 0, Units = "s"))
-	float GroundReloadTime = 0.6f;
-
 	/** Test switch: allow slow walking with WASD and jumping */
 	UPROPERTY(EditAnywhere, Category="Light Step")
 	bool bLightStep = false;
@@ -72,17 +67,9 @@ protected:
 	/** The equipped shotgun, if the current weapon is one */
 	TObjectPtr<ADoubleBarrelShotgun> Shotgun;
 
-	/** Time spent on the ground towards the next shell */
-	float GroundReloadProgress = 0.0f;
-
 public:
 
 	ARecoilCharacter();
-
-	virtual void Tick(float DeltaSeconds) override;
-
-	/** Called by the movement component when we bump into something. Walls reload the shotgun */
-	virtual void MoveBlockedBy(const FHitResult& Impact) override;
 
 	/** No legs: moves only with light step on */
 	virtual void DoMove(float Right, float Forward) override;
@@ -93,6 +80,10 @@ public:
 	/** Fires both barrels */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	void DoFireBoth();
+
+	/** Reloads the empty barrels */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	void DoReload();
 
 	/** Throws the character opposite to where it's looking */
 	UFUNCTION(BlueprintCallable, Category="Recoil")
@@ -124,9 +115,9 @@ public:
 	UFUNCTION(Exec)
 	void BarrelLength(float Length);
 
-	/** Console: GroundReload 0.5 (seconds per shell, 0 = walls only) */
+	/** Console: ReloadTime 0.6 (upgrade test: seconds per reload) */
 	UFUNCTION(Exec)
-	void GroundReload(float SecondsPerShell);
+	void ReloadTime(float Seconds);
 
 protected:
 
@@ -136,11 +127,4 @@ protected:
 
 	/** Copies the Recoil and Light Step settings into the movement component */
 	void ApplyMovementSettings();
-
-	/** Loads shells into the shotgun */
-	void Reload(int32 Shells, bool bFromWall);
-
-	/** Hook for reload sound and effects */
-	UFUNCTION(BlueprintImplementableEvent, Category="Reload", meta = (DisplayName = "On Reloaded"))
-	void BP_OnReloaded(int32 Shells, bool bFromWall);
 };

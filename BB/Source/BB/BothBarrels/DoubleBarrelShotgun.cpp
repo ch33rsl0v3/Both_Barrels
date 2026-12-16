@@ -37,7 +37,8 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 	UWorld* World = GetWorld();
 	AController* Controller = PawnOwner ? PawnOwner->GetController() : nullptr;
 
-	if (!World || !Controller || Barrels <= 0)
+	// no shooting with open barrels
+	if (!World || !Controller || Barrels <= 0 || bReloading)
 	{
 		return 0;
 	}
@@ -157,6 +158,12 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 
 	BP_OnShotFired(Fired, Hits, PelletEnds);
 
+	// last shell is gone: reload by itself after a short pause
+	if (CurrentBullets <= 0)
+	{
+		GetWorldTimerManager().SetTimer(ReloadTimer, this, &ADoubleBarrelShotgun::StartReload, FMath::Max(AutoReloadDelay, 0.01f), false);
+	}
+
 	return Fired;
 }
 
@@ -197,18 +204,32 @@ void ADoubleBarrelShotgun::SpawnImpact(const FHitResult& Hit, bool bWithEffect)
 	}
 }
 
-int32 ADoubleBarrelShotgun::AddShells(int32 Count)
+void ADoubleBarrelShotgun::StartReload()
 {
-	const int32 Added = FMath::Clamp(Count, 0, MagazineSize - CurrentBullets);
-
-	if (Added > 0)
+	if (bReloading || IsFull())
 	{
-		CurrentBullets += Added;
-		WeaponOwner->UpdateWeaponHUD(CurrentBullets, MagazineSize);
-		BP_OnShellsLoaded(Added);
+		return;
 	}
 
-	return Added;
+	bReloading = true;
+
+	// shells only go in at the end, so every reload takes exactly ReloadTime
+	GetWorldTimerManager().SetTimer(ReloadTimer, this, &ADoubleBarrelShotgun::FinishReload, ReloadTime, false);
+
+	BP_OnReloadStarted(ReloadTime);
+}
+
+void ADoubleBarrelShotgun::FinishReload()
+{
+	bReloading = false;
+	CurrentBullets = MagazineSize;
+
+	WeaponOwner->UpdateWeaponHUD(CurrentBullets, MagazineSize);
+}
+
+void ADoubleBarrelShotgun::SetReloadTime(float Seconds)
+{
+	ReloadTime = FMath::Clamp(Seconds, 0.1f, 5.0f);
 }
 
 FVector ADoubleBarrelShotgun::GetDrawnLocation(const FVector& WorldLocation) const
@@ -238,6 +259,10 @@ void ADoubleBarrelShotgun::SetBarrelCount(int32 Count)
 {
 	MagazineSize = FMath::Clamp(Count, 1, MaxBarrels);
 	CurrentBullets = MagazineSize;
+
+	// the new gun comes loaded, a reload in progress is no longer needed
+	GetWorldTimerManager().ClearTimer(ReloadTimer);
+	bReloading = false;
 
 	if (WeaponOwner)
 	{

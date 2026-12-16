@@ -37,6 +37,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 1, ClampMax = 6))
 	int32 MaxBarrels = 6;
 
+	/** Seconds from the start of a reload until every barrel is loaded. The same anywhere: ground, air, next to a wall */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 0.1, ClampMax = 5, Units = "Seconds"))
+	float ReloadTime = 0.9f;
+
+	/** Pause after the last shell before the gun reloads by itself, so the kick has time to play */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun", meta = (ClampMin = 0, Units = "Seconds"))
+	float AutoReloadDelay = 0.15f;
+
 	/** How far a pellet flies */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun", meta = (ClampMin = 100, Units = "cm"))
 	float Range = 6000.0f;
@@ -89,6 +97,12 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Shotgun|Debug")
 	bool bDrawPellets = false;
 
+	/** Runs the auto reload delay, then the reload itself */
+	FTimerHandle ReloadTimer;
+
+	/** True from the start of a reload until the shells are in */
+	bool bReloading = false;
+
 public:
 
 	ADoubleBarrelShotgun();
@@ -97,9 +111,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Shotgun")
 	int32 FireBarrels(int32 Barrels);
 
-	/** Puts shells back, never more than fit. Returns how many were added */
+	/** Starts reloading the empty barrels. Does nothing when the gun is full or already reloading */
 	UFUNCTION(BlueprintCallable, Category="Shotgun")
-	int32 AddShells(int32 Count);
+	void StartReload();
+
+	/** True while the barrels are open and the shells aren't in yet */
+	UFUNCTION(BlueprintPure, Category="Shotgun")
+	bool IsReloading() const { return bReloading; }
+
+	/** Upgrade: how long a reload takes */
+	UFUNCTION(BlueprintCallable, Category="Shotgun|Upgrades")
+	void SetReloadTime(float Seconds);
 
 	/** Upgrade: how many barrels (= shells) the gun has. Refills all of them */
 	UFUNCTION(BlueprintCallable, Category="Shotgun|Upgrades")
@@ -141,9 +163,12 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category="Shotgun", meta = (DisplayName = "On Shot Fired"))
 	void BP_OnShotFired(int32 Barrels, const TArray<FHitResult>& Hits, const TArray<FVector>& PelletEnds);
 
-	/** Hook for the reload animation: Count spent shells out, Count fresh ones in */
-	UFUNCTION(BlueprintImplementableEvent, Category="Shotgun", meta = (DisplayName = "On Shells Loaded"))
-	void BP_OnShellsLoaded(int32 Count);
+	/** Called when the reload time is over: fills every barrel */
+	void FinishReload();
+
+	/** Hook for the reload animation. It has to fit into Duration seconds */
+	UFUNCTION(BlueprintImplementableEvent, Category="Shotgun", meta = (DisplayName = "On Reload Started"))
+	void BP_OnReloadStarted(float Duration);
 
 	/** Hook for the upgrade visuals: barrel count or length changed */
 	UFUNCTION(BlueprintImplementableEvent, Category="Shotgun", meta = (DisplayName = "On Upgrades Changed"))
