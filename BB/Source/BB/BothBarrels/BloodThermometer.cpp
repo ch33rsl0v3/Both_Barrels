@@ -135,7 +135,7 @@ void UBloodThermometer::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 
 	// turning the head: the liquid lags behind the turn, so a flick to the right throws it left and back
 	const float NewTurnSpeed = bHasLastVelocity ? FMath::FindDeltaAngleDegrees(LastYaw, Yaw) / DeltaSeconds : 0.0f;
-	const float TurnKick = FMath::Clamp((NewTurnSpeed - TurnSpeed) / DeltaSeconds, -20000.0f, 20000.0f);
+	const float TurnKick = FMath::Clamp((NewTurnSpeed - TurnSpeed) / DeltaSeconds, -8000.0f, 8000.0f);
 	TurnSpeed = FMath::FInterpTo(TurnSpeed, NewTurnSpeed, DeltaSeconds, 25.0f);
 	LastYaw = Yaw;
 

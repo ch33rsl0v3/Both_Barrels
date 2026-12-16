@@ -58,7 +58,7 @@ public:
 
 	/** How much turning the camera throws the liquid sideways */
 	UPROPERTY(EditAnywhere, Category="Thermometer|Liquid")
-	float TurnFeel = 6.0f;
+	float TurnFeel = 1.2f;
 
 	/** Drops that drip in or drain out per frame */
 	UPROPERTY(EditAnywhere, Category="Thermometer|Liquid", meta = (ClampMin = 1))

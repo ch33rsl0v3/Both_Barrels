@@ -198,6 +198,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Level", meta = (ClampMin = 1))
 	int32 MutationEveryLevel = 3;
 
+	/** Real seconds from the kill that fills the thermometer to the choice screen: the enemy bursts first, the blood drips in */
+	UPROPERTY(EditAnywhere, Category="Level", meta = (ClampMin = 0, Units = "s"))
+	float OfferDelay = 0.6f;
+
 	/** Everything that can be offered */
 	UPROPERTY(EditAnywhere, Category="Level")
 	TArray<FUpgradeCard> UpgradePool;
@@ -217,6 +221,9 @@ protected:
 	int32 Level = 1;
 
 	bool bChoosing = false;
+
+	/** Real time when the choice screen opens, below zero when none is waiting */
+	float OfferAt = -1.0f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UUpgradeScreen> UpgradeScreen;

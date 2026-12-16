@@ -149,6 +149,13 @@ void ARecoilCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
+	// real time, so the hit stop slow-mo after the kill doesn't stretch the wait
+	if (OfferAt >= 0.0f && GetWorld()->GetRealTimeSeconds() >= OfferAt)
+	{
+		OfferAt = -1.0f;
+		OfferUpgrades();
+	}
+
 	if (bStuck)
 	{
 		UpdateWallStick(DeltaSeconds);
@@ -523,9 +530,10 @@ void ARecoilCharacter::EarnBlood(float Amount)
 		Shotgun->AddShells(1);
 	}
 
-	if (!bChoosing && BloodAmount >= BloodForLevel())
+	// not right away: first let the enemy burst and the blood run into the thermometer
+	if (!bChoosing && OfferAt < 0.0f && BloodAmount >= BloodForLevel())
 	{
-		OfferUpgrades();
+		OfferAt = GetWorld()->GetRealTimeSeconds() + OfferDelay;
 	}
 }
 
