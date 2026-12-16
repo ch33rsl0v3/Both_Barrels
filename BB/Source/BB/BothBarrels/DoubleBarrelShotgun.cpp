@@ -11,6 +11,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "Components/DecalComponent.h"
 #include "CubeChunk.h"
+#include "Components/SkinnedMeshComponent.h"
 #include "Engine/Texture.h"
 #include "Materials/MaterialInterface.h"
 #if WITH_EDITOR
@@ -175,8 +176,8 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 
 void ADoubleBarrelShotgun::SpawnImpact(const FHitResult& Hit, bool bWithEffect)
 {
-	// flesh bleeds by itself: no sparks and no holes in pawns or meat chunks
-	if (Cast<APawn>(Hit.GetActor()) || Cast<ACubeChunk>(Hit.GetActor()))
+	// flesh bleeds by itself: no sparks and no holes in pawns, meat chunks or anything tagged Flesh
+	if (Cast<APawn>(Hit.GetActor()) || Cast<ACubeChunk>(Hit.GetActor()) || (Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("Flesh"))))
 	{
 		return;
 	}
@@ -190,7 +191,8 @@ void ADoubleBarrelShotgun::SpawnImpact(const FHitResult& Hit, bool bWithEffect)
 	// a hole
 	UPrimitiveComponent* Surface = Hit.GetComponent();
 
-	if (!BulletHoleMaterial || !Surface)
+	// no hole in something that bends or swings (a hole would float off it)
+	if (!BulletHoleMaterial || !Surface || Surface->IsA<USkinnedMeshComponent>())
 	{
 		return;
 	}
