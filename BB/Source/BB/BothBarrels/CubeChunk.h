@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "CubeChunk.generated.h"
 
+class UStaticMesh;
 class UStaticMeshComponent;
 class UMaterialInterface;
 class USoundBase;
@@ -55,8 +56,13 @@ public:
 
 	ACubeChunk();
 
-	/** Gives the chunk its size, look and blood. Call right after spawning, before the push */
+	/** Gives a cube chunk its size, look and blood. Call right after spawning, before the push */
 	void Init(float Size, UMaterialInterface* Material, float Flesh, int32 Stencil, const TArray<TObjectPtr<UMaterialInterface>>& Decals, const TArray<TObjectPtr<USoundBase>>& Sounds);
+
+	/** Same for a ready-made shard (a piece of a broken skull): its own mesh, the scale of the thing it broke off,
+	 *  and a second material for the cut faces */
+	void InitPiece(UStaticMesh* PieceMesh, const FVector& Scale, UMaterialInterface* Material, UMaterialInterface* CutMaterial, float Flesh, int32 Stencil,
+		const TArray<TObjectPtr<UMaterialInterface>>& Decals, const TArray<TObjectPtr<USoundBase>>& Sounds);
 
 	UStaticMeshComponent* GetMesh() const { return Mesh; }
 

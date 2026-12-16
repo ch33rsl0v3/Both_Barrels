@@ -53,6 +53,34 @@ void ACubeChunk::Init(float Size, UMaterialInterface* Material, float Flesh, int
 	LandSounds = Sounds;
 }
 
+void ACubeChunk::InitPiece(UStaticMesh* PieceMesh, const FVector& Scale, UMaterialInterface* Material, UMaterialInterface* CutMaterial, float Flesh, int32 Stencil,
+	const TArray<TObjectPtr<UMaterialInterface>>& Decals, const TArray<TObjectPtr<USoundBase>>& Sounds)
+{
+	Mesh->SetStaticMesh(PieceMesh);
+	SetActorScale3D(Scale);
+	StartScale = Scale;
+
+	// splats from this piece are sized by how big it is
+	ChunkSize = PieceMesh ? PieceMesh->GetBounds().BoxExtent.GetMax() * 2.0f * Scale.GetMax() : 25.0f;
+
+	if (Material)
+	{
+		Mesh->SetMaterial(0, Material);
+	}
+
+	if (CutMaterial)
+	{
+		Mesh->SetMaterial(1, CutMaterial);
+	}
+
+	Mesh->SetCustomPrimitiveDataFloat(0, Flesh);
+	Mesh->SetRenderCustomDepth(true);
+	Mesh->SetCustomDepthStencilValue(Stencil);
+
+	BloodDecals = Decals;
+	LandSounds = Sounds;
+}
+
 void ACubeChunk::BeginPlay()
 {
 	Super::BeginPlay();

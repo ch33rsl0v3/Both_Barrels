@@ -7,6 +7,7 @@
 #include "CubeEnemy.generated.h"
 
 class ACubeChunk;
+class UStaticMesh;
 class UStaticMeshComponent;
 class UMaterialInterface;
 class UNiagaraSystem;
@@ -23,6 +24,10 @@ class BB_API ACubeEnemy : public APawn
 
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UStaticMeshComponent> Body;
+
+	/** Optional lower jaw on a hinge: give it a mesh whose origin is the hinge, and place it there */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> Jaw;
 
 protected:
 
@@ -68,6 +73,26 @@ protected:
 	/** It pulls up if the ground is closer than this */
 	UPROPERTY(EditAnywhere, Category="Flight", meta = (ClampMin = 0, Units = "cm"))
 	float MinGroundClearance = 150.0f;
+
+	/** Turn to look at the player (a skull) instead of tumbling (a cube) */
+	UPROPERTY(EditAnywhere, Category="Flight")
+	bool bFacePlayer = false;
+
+	/** How fast it turns back to the player after a hit knocks it around */
+	UPROPERTY(EditAnywhere, Category="Flight", meta = (ClampMin = 0, EditCondition = "bFacePlayer"))
+	float TurnSpeed = 5.0f;
+
+	/** Restless head wobble while it stares, degrees */
+	UPROPERTY(EditAnywhere, Category="Flight", meta = (ClampMin = 0, EditCondition = "bFacePlayer"))
+	float FaceWobble = 14.0f;
+
+	/** How far the jaw drops when it chatters, degrees */
+	UPROPERTY(EditAnywhere, Category="Jaw", meta = (ClampMin = 0))
+	float JawOpenAngle = 28.0f;
+
+	/** Chatters per second */
+	UPROPERTY(EditAnywhere, Category="Jaw", meta = (ClampMin = 0))
+	float JawChatterRate = 7.0f;
 
 	/** Push from one pellet */
 	UPROPERTY(EditAnywhere, Category="Hit", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
@@ -126,6 +151,15 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Gibs")
 	TSubclassOf<ACubeChunk> ChunkClass;
 
+	/** Ready-made shards. If set, death throws these instead of cutting the body into a grid of cubes.
+	 *  Each shard's origin must be the body's origin, so it starts exactly where it was */
+	UPROPERTY(EditAnywhere, Category="Gibs")
+	TArray<TObjectPtr<UStaticMesh>> GibPieces;
+
+	/** Material for the cut faces of shards (their second slot) */
+	UPROPERTY(EditAnywhere, Category="Gibs")
+	TObjectPtr<UMaterialInterface> GibCutMaterial;
+
 	UPROPERTY(EditAnywhere, Category="Sound")
 	TArray<TObjectPtr<USoundBase>> HitSounds;
 
@@ -166,6 +200,9 @@ protected:
 	/** White flash on a hit, 1 = full */
 	float Flash = 0.0f;
 
+	/** Jaw thrown wide open by a hit, 1 = full, fades */
+	float Scream = 0.0f;
+
 	/** Frame of the last spray and sound, so a shotgun blast makes one, not ten */
 	uint64 LastHitFrame = 0;
 
@@ -192,6 +229,15 @@ protected:
 
 	/** Bursts into chunks and blood */
 	void Die(const FVector& ShotDirection);
+
+	/** Throws the ready-made shards */
+	void ThrowPieces(const FVector& ShotDirection);
+
+	/** Cuts the body into a grid of cubes and throws them */
+	void ThrowCubeGrid(const FVector& ShotDirection);
+
+	/** Jaw chatter and screams */
+	void MoveJaw(float DeltaSeconds);
 
 	/** Picks a random splat material, or none */
 	UMaterialInterface* PickSplat() const;

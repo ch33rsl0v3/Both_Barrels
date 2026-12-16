@@ -26,6 +26,12 @@ ACubeEnemy::ACubeEnemy()
 	Body->SetCollisionProfileName(TEXT("Pawn"));
 	Body->SetGenerateOverlapEvents(false);
 
+	// empty unless the blueprint gives it a mesh; only for looks
+	Jaw = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Jaw"));
+	Jaw->SetupAttachment(Body);
+	Jaw->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Jaw->SetGenerateOverlapEvents(false);
+
 	ChunkClass = ACubeChunk::StaticClass();
 }
 
@@ -41,12 +47,15 @@ void ACubeEnemy::BeginPlay()
 
 	Body->SetRenderCustomDepth(true);
 	Body->SetCustomDepthStencilValue(EnemyStencil);
+	Jaw->SetRenderCustomDepth(true);
+	Jaw->SetCustomDepthStencilValue(EnemyStencil);
 
 	NoiseSeed = FVector(FMath::FRandRange(0.0f, 1000.0f), FMath::FRandRange(0.0f, 1000.0f), FMath::FRandRange(0.0f, 1000.0f));
 	PreferredHeight = FMath::FRandRange(HeightAbovePlayer.X, HeightAbovePlayer.Y);
 	NextDartTime = SpawnTime + FMath::FRandRange(DartInterval.X, DartInterval.Y);
 
-	BaseSpin = FRotator(FMath::FRandRange(-60.0f, 60.0f), FMath::FRandRange(-90.0f, 90.0f), FMath::FRandRange(-60.0f, 60.0f));
+	// a cube tumbles all the time, a skull only when something hits it
+	BaseSpin = bFacePlayer ? FRotator::ZeroRotator : FRotator(FMath::FRandRange(-60.0f, 60.0f), FMath::FRandRange(-90.0f, 90.0f), FMath::FRandRange(-60.0f, 60.0f));
 	Spin = BaseSpin;
 }
 
@@ -65,6 +74,7 @@ void ACubeEnemy::Tick(float DeltaSeconds)
 	SetActorScale3D(FVector(Size / 100.0f * Pop));
 
 	Fly(DeltaSeconds);
+	MoveJaw(DeltaSeconds);
 
 	// the hit flash fades fast, the material reads it as custom primitive data 1
 	if (Flash > 0.0f)
@@ -132,6 +142,39 @@ void ACubeEnemy::Fly(float DeltaSeconds)
 	// spinning calms down to its own pace after a hit or a jerk
 	AddActorLocalRotation(Spin * DeltaSeconds);
 	Spin = FMath::RInterpTo(Spin, BaseSpin, DeltaSeconds, 1.5f);
+
+	// a skull keeps turning back to stare at the player, never quite still
+	if (bFacePlayer)
+	{
+		if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+		{
+			FRotator Want = (Player->GetActorLocation() - Location).Rotation();
+			Want.Pitch += FaceWobble * FMath::PerlinNoise1D(T * 2.0f + NoiseSeed.Z);
+			Want.Yaw += FaceWobble * FMath::PerlinNoise1D(T * 2.0f + NoiseSeed.X);
+			Want.Roll = FaceWobble * 1.5f * FMath::PerlinNoise1D(T * 1.5f + NoiseSeed.Y);
+
+			SetActorRotation(FMath::RInterpTo(GetActorRotation(), Want, DeltaSeconds, TurnSpeed));
+		}
+	}
+}
+
+void ACubeEnemy::MoveJaw(float DeltaSeconds)
+{
+	if (!Jaw->GetStaticMesh())
+	{
+		return;
+	}
+
+	// chatters in bursts: noise decides when, a fast sine does the clacking
+	const float Now = GetWorld()->GetTimeSeconds();
+	const float Burst = FMath::Clamp(FMath::PerlinNoise1D(Now * 0.8f + NoiseSeed.Y) * 2.0f + 0.3f, 0.0f, 1.0f);
+	const float Clack = 0.5f + 0.5f * FMath::Sin(Now * JawChatterRate * 2.0f * PI);
+
+	Scream = FMath::Max(Scream - DeltaSeconds * 2.5f, 0.0f);
+	const float Open = FMath::Max(Burst * Clack * 0.6f, Scream);
+
+	// the hinge is the jaw's origin: dropping it is a negative pitch
+	Jaw->SetRelativeRotation(FRotator(-JawOpenAngle * Open, 0.0f, 0.0f));
 }
 
 float ACubeEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
@@ -173,6 +216,7 @@ void ACubeEnemy::Bleed(const FHitResult& Hit, const FVector& ShotDirection)
 	Velocity += ShotDirection * KnockPerPellet;
 	Spin += FRotator(FMath::FRandRange(-90.0f, 90.0f), FMath::FRandRange(-90.0f, 90.0f), FMath::FRandRange(-90.0f, 90.0f));
 	Flash = 1.0f;
+	Scream = 1.0f;
 
 	if (Blood)
 	{
@@ -212,9 +256,8 @@ void ACubeEnemy::Die(const FVector& ShotDirection)
 
 	UWorld* World = GetWorld();
 	const FVector Center = GetActorLocation();
-	const FTransform CubeTransform = GetActorTransform();
 
-	Body->SetVisibility(false);
+	Body->SetVisibility(false, true);
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	if (DeathBurst)
@@ -241,43 +284,15 @@ void ACubeEnemy::Die(const FVector& ShotDirection)
 		Blood->OnKill.Broadcast(Center, Size);
 	}
 
-	// burst into a grid of chunks, each flying out from the middle and along the shot
 	if (ChunkClass)
 	{
-		const float Step = Size / ChunksPerSide;
-
-		FActorSpawnParameters SpawnParams;
-		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-		for (int32 X = 0; X < ChunksPerSide; ++X)
+		if (GibPieces.Num() > 0)
 		{
-			for (int32 Y = 0; Y < ChunksPerSide; ++Y)
-			{
-				for (int32 Z = 0; Z < ChunksPerSide; ++Z)
-				{
-					const FVector Local = (FVector(X, Y, Z) + 0.5f) * Step - Size * 0.5f;
-					const FVector Location = CubeTransform.TransformPositionNoScale(Local);
-
-					ACubeChunk* Chunk = World->SpawnActor<ACubeChunk>(ChunkClass, Location, GetActorRotation(), SpawnParams);
-
-					if (!Chunk)
-					{
-						continue;
-					}
-
-					// inner pieces are rawer than the skin
-					const bool bInner = X > 0 && Y > 0 && Z > 0 && X < ChunksPerSide - 1 && Y < ChunksPerSide - 1 && Z < ChunksPerSide - 1;
-					const float Flesh = bInner ? 1.0f : FMath::FRandRange(0.3f, 0.75f);
-
-					Chunk->Init(Step * FMath::FRandRange(0.75f, 1.0f), Body->GetMaterial(0), Flesh, EnemyStencil, BloodDecals, ChunkSounds);
-
-					const FVector Out = (Location - Center).GetSafeNormal();
-					UStaticMeshComponent* ChunkMesh = Chunk->GetMesh();
-					ChunkMesh->SetPhysicsLinearVelocity(Velocity * 0.5f + Out * ChunkBurstSpeed * FMath::FRandRange(0.6f, 1.4f)
-						+ ShotDirection * ChunkShotPush * FMath::FRandRange(0.4f, 1.1f) + FVector(0.0f, 0.0f, 250.0f));
-					ChunkMesh->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * FMath::FRandRange(200.0f, 900.0f));
-				}
-			}
+			ThrowPieces(ShotDirection);
+		}
+		else
+		{
+			ThrowCubeGrid(ShotDirection);
 		}
 	}
 
@@ -299,4 +314,85 @@ void ACubeEnemy::Die(const FVector& ShotDirection)
 UMaterialInterface* ACubeEnemy::PickSplat() const
 {
 	return BloodDecals.Num() > 0 ? BloodDecals[FMath::RandRange(0, BloodDecals.Num() - 1)].Get() : nullptr;
+}
+
+void ACubeEnemy::ThrowCubeGrid(const FVector& ShotDirection)
+{
+	// a grid of chunks, each flying out from the middle and along the shot
+	UWorld* World = GetWorld();
+	const FVector Center = GetActorLocation();
+	const FTransform CubeTransform = GetActorTransform();
+
+	const float Step = Size / ChunksPerSide;
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	for (int32 X = 0; X < ChunksPerSide; ++X)
+	{
+		for (int32 Y = 0; Y < ChunksPerSide; ++Y)
+		{
+			for (int32 Z = 0; Z < ChunksPerSide; ++Z)
+			{
+				const FVector Local = (FVector(X, Y, Z) + 0.5f) * Step - Size * 0.5f;
+				const FVector Location = CubeTransform.TransformPositionNoScale(Local);
+
+				ACubeChunk* Chunk = World->SpawnActor<ACubeChunk>(ChunkClass, Location, GetActorRotation(), SpawnParams);
+
+				if (!Chunk)
+				{
+					continue;
+				}
+
+				// inner pieces are rawer than the skin
+				const bool bInner = X > 0 && Y > 0 && Z > 0 && X < ChunksPerSide - 1 && Y < ChunksPerSide - 1 && Z < ChunksPerSide - 1;
+				const float Flesh = bInner ? 1.0f : FMath::FRandRange(0.3f, 0.75f);
+
+				Chunk->Init(Step * FMath::FRandRange(0.75f, 1.0f), Body->GetMaterial(0), Flesh, EnemyStencil, BloodDecals, ChunkSounds);
+
+				const FVector Out = (Location - Center).GetSafeNormal();
+				UStaticMeshComponent* ChunkMesh = Chunk->GetMesh();
+				ChunkMesh->SetPhysicsLinearVelocity(Velocity * 0.5f + Out * ChunkBurstSpeed * FMath::FRandRange(0.6f, 1.4f)
+					+ ShotDirection * ChunkShotPush * FMath::FRandRange(0.4f, 1.1f) + FVector(0.0f, 0.0f, 250.0f));
+				ChunkMesh->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * FMath::FRandRange(200.0f, 900.0f));
+			}
+		}
+	}
+}
+
+void ACubeEnemy::ThrowPieces(const FVector& ShotDirection)
+{
+	// the shards start exactly where they were in the body and fly out from its middle, and along the shot
+	UWorld* World = GetWorld();
+	const FVector Center = GetActorLocation();
+	const FTransform BodyTransform = GetActorTransform();
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	for (UStaticMesh* Piece : GibPieces)
+	{
+		if (!Piece)
+		{
+			continue;
+		}
+
+		ACubeChunk* Chunk = World->SpawnActor<ACubeChunk>(ChunkClass, BodyTransform.GetLocation(), BodyTransform.Rotator(), SpawnParams);
+
+		if (!Chunk)
+		{
+			continue;
+		}
+
+		Chunk->InitPiece(Piece, BodyTransform.GetScale3D(), Body->GetMaterial(0), GibCutMaterial, FMath::FRandRange(0.2f, 0.55f), EnemyStencil, BloodDecals, ChunkSounds);
+
+		// where this shard sits in the body decides which way it flies
+		const FVector PieceCenter = BodyTransform.TransformPosition(Piece->GetBounds().Origin);
+		const FVector Out = (PieceCenter - Center).GetSafeNormal();
+
+		UStaticMeshComponent* ChunkMesh = Chunk->GetMesh();
+		ChunkMesh->SetPhysicsLinearVelocity(Velocity * 0.5f + Out * ChunkBurstSpeed * FMath::FRandRange(0.7f, 1.4f)
+			+ ShotDirection * ChunkShotPush * FMath::FRandRange(0.4f, 1.1f) + FVector(0.0f, 0.0f, 250.0f));
+		ChunkMesh->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * FMath::FRandRange(200.0f, 900.0f));
+	}
 }
