@@ -24,8 +24,10 @@ ACrucifiedGiant::ACrucifiedGiant()
 	Cross = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Cross"));
 	Cross->SetupAttachment(Root);
 
+	// thin wrapped chains: shots hit them, but pawns slide past instead of snagging
 	ChainWraps = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ChainWraps"));
 	ChainWraps->SetupAttachment(Root);
+	ChainWraps->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
 }
 
 void ACrucifiedGiant::OnConstruction(const FTransform& Transform)
