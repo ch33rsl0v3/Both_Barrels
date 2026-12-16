@@ -7,6 +7,8 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "TimerManager.h"
 
 ARecoilCharacter::ARecoilCharacter()
 {
@@ -25,6 +27,14 @@ void ARecoilCharacter::BeginPlay()
 	ApplyMovementSettings();
 
 	GetFirstPersonCameraComponent()->SetRelativeLocationAndRotation(FVector(0.0f, 0.0f, EyeHeight), FRotator::ZeroRotator);
+
+	// the whole picture goes through the style filter on our camera, so every level gets it
+	if (StyleMaterial)
+	{
+		StyleInstance = UMaterialInstanceDynamic::Create(StyleMaterial, this);
+		StyleInstance->SetScalarParameterValue(TEXT("Otherworld"), 0.0f);
+		GetFirstPersonCameraComponent()->PostProcessSettings.AddBlendable(StyleInstance, 1.0f);
+	}
 
 	if (StartingWeapon)
 	{
@@ -133,6 +143,18 @@ void ARecoilCharacter::OnWeaponActivated(AShooterWeapon* Weapon)
 	Super::OnWeaponActivated(Weapon);
 
 	Shotgun = Cast<ADoubleBarrelShotgun>(Weapon);
+
+	// the shotgun keeps its hand-painted look: the style filter skips pixels with this stencil
+	if (Shotgun)
+	{
+		TArray<UPrimitiveComponent*> Parts;
+		Shotgun->GetComponents<UPrimitiveComponent>(Parts);
+		for (UPrimitiveComponent* Part : Parts)
+		{
+			Part->SetRenderCustomDepth(true);
+			Part->SetCustomDepthStencilValue(UnfilteredStencil);
+		}
+	}
 }
 
 void ARecoilCharacter::OnWeaponDeactivated(AShooterWeapon* Weapon)
@@ -180,4 +202,37 @@ void ARecoilCharacter::BarrelLength(float Length)
 	{
 		Shotgun->SetBarrelLength(Length);
 	}
+}
+
+void ARecoilCharacter::SetOtherworld(float Alpha, float BlendTime)
+{
+	if (!StyleInstance)
+	{
+		return;
+	}
+
+	OtherworldFrom = StyleInstance->K2_GetScalarParameterValue(TEXT("Otherworld"));
+	OtherworldTo = FMath::Clamp(Alpha, 0.0f, 1.0f);
+	OtherworldStartTime = GetWorld()->GetTimeSeconds();
+	OtherworldBlendTime = FMath::Max(BlendTime, 0.0f);
+
+	GetWorldTimerManager().SetTimer(OtherworldTimer, this, &ARecoilCharacter::UpdateOtherworld, 0.02f, true);
+	UpdateOtherworld();
+}
+
+void ARecoilCharacter::UpdateOtherworld()
+{
+	const float Progress = OtherworldBlendTime > 0.0f ? FMath::Clamp((GetWorld()->GetTimeSeconds() - OtherworldStartTime) / OtherworldBlendTime, 0.0f, 1.0f) : 1.0f;
+
+	StyleInstance->SetScalarParameterValue(TEXT("Otherworld"), FMath::Lerp(OtherworldFrom, OtherworldTo, FMath::SmoothStep(0.0f, 1.0f, Progress)));
+
+	if (Progress >= 1.0f)
+	{
+		GetWorldTimerManager().ClearTimer(OtherworldTimer);
+	}
+}
+
+void ARecoilCharacter::Otherworld(float Alpha)
+{
+	SetOtherworld(Alpha);
 }

@@ -8,6 +8,8 @@
 
 class ADoubleBarrelShotgun;
 class UInputAction;
+class UMaterialInterface;
+class UMaterialInstanceDynamic;
 
 /**
  *  A character with no legs. The only way to move is shotgun recoil.
@@ -66,6 +68,23 @@ protected:
 
 	/** The equipped shotgun, if the current weapon is one */
 	TObjectPtr<ADoubleBarrelShotgun> Shotgun;
+
+	/** The look of the whole picture: a post process material with an "Otherworld" parameter, 0 = comic, 1 = rust */
+	UPROPERTY(EditAnywhere, Category="Style")
+	TObjectPtr<UMaterialInterface> StyleMaterial;
+
+	/** Stencil value that keeps a mesh out of the style filter (the hand-painted shotgun) */
+	UPROPERTY(EditAnywhere, Category="Style")
+	int32 UnfilteredStencil = 1;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> StyleInstance;
+
+	FTimerHandle OtherworldTimer;
+	float OtherworldFrom = 0.0f;
+	float OtherworldTo = 0.0f;
+	float OtherworldStartTime = 0.0f;
+	float OtherworldBlendTime = 0.0f;
 
 public:
 
@@ -127,6 +146,14 @@ public:
 	UFUNCTION(Exec)
 	void ReloadTime(float Seconds);
 
+	/** Fades the picture from the comic look (0) to the rusted otherworld (1), for bosses */
+	UFUNCTION(BlueprintCallable, Category="Style")
+	void SetOtherworld(float Alpha, float BlendTime = 1.5f);
+
+	/** Console: Otherworld 1 (rust) / Otherworld 0 (comic) */
+	UFUNCTION(Exec)
+	void Otherworld(float Alpha);
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -135,4 +162,7 @@ protected:
 
 	/** Copies the Recoil and Light Step settings into the movement component */
 	void ApplyMovementSettings();
+
+	/** One step of the otherworld fade */
+	void UpdateOtherworld();
 };
