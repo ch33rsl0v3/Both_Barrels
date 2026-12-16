@@ -177,6 +177,11 @@ public:
 
 protected:
 
+	virtual void BeginPlay() override;
+
+	/** Gets every skin's textures ready now, so switching skins never shows a grey gun for a moment */
+	void WarmUpSkins();
+
 	/** Hole and sparks where one pellet hit. bWithEffect = false leaves only the hole */
 	void SpawnImpact(const FHitResult& Hit, bool bWithEffect);
 

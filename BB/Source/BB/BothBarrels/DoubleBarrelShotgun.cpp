@@ -11,6 +11,11 @@
 #include "Components/PrimitiveComponent.h"
 #include "Components/DecalComponent.h"
 #include "CubeChunk.h"
+#include "Engine/Texture.h"
+#include "Materials/MaterialInterface.h"
+#if WITH_EDITOR
+#include "TextureCompiler.h"
+#endif
 #include "NiagaraFunctionLibrary.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -307,4 +312,43 @@ void ADoubleBarrelShotgun::SetBarrelLength(float Length)
 	BarrelLength = FMath::Clamp(Length, 0.5f, 3.0f);
 
 	BP_OnUpgradesChanged();
+}
+
+void ADoubleBarrelShotgun::BeginPlay()
+{
+	Super::BeginPlay();
+
+	WarmUpSkins();
+}
+
+void ADoubleBarrelShotgun::WarmUpSkins()
+{
+	TArray<UTexture*> Textures;
+
+	for (UMaterialInterface* Skin : Skins)
+	{
+		if (Skin)
+		{
+			TArray<UTexture*> Used;
+			Skin->GetUsedTextures(Used);
+			Textures.Append(Used);
+		}
+	}
+
+	if (Textures.Num() == 0)
+	{
+		return;
+	}
+
+#if WITH_EDITOR
+	// the editor prepares a texture in the background the first time it is shown and draws grey until then:
+	// finish that now, while the level starts
+	FTextureCompilingManager::Get().FinishCompilation(Textures);
+#endif
+
+	// the game streams sharp mips only for what is on screen: keep the other skins sharp for a while too
+	for (UTexture* Texture : Textures)
+	{
+		Texture->SetForceMipLevelsToBeResident(60.0f);
+	}
 }
