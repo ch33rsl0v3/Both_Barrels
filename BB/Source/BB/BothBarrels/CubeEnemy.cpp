@@ -4,6 +4,7 @@
 #include "BloodSubsystem.h"
 #include "CubeChunk.h"
 #include "BlastBalls.h"
+#include "TowerZone.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
@@ -189,8 +190,28 @@ void ACubeEnemy::Fly(float DeltaSeconds)
 	const FVector Wander(FMath::PerlinNoise1D(T + NoiseSeed.X), FMath::PerlinNoise1D(T + NoiseSeed.Y), 0.6f * FMath::PerlinNoise1D(T + NoiseSeed.Z));
 	FVector Desired = Wander.GetSafeNormal() * FlySpeed;
 
+	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+
+	// the player left its floor: a moment later it gives up and flies back to where it came in, and waits there
+	if (Player && HomeZone.IsValid() && !HomeZone->IsInside(Player->GetActorLocation()))
+	{
+		PlayerAwayTime += DeltaSeconds;
+	}
+	else
+	{
+		PlayerAwayTime = 0.0f;
+	}
+
+	if (PlayerAwayTime > GiveUpDelay)
+	{
+		const FVector ToHome = HomePoint - Location;
+		const float Distance = ToHome.Size();
+
+		// far: straight home, a bit faster; close: just hangs around the spot
+		Desired = Distance > 300.0f ? ToHome / Distance * FlySpeed * HomeSpeedScale : Desired * 0.4f + ToHome * 0.5f;
+	}
 	// keep around the player: pulled in when far, pushed out when close
-	if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+	else if (Player)
 	{
 		const FVector ToPlayer = Player->GetActorLocation() + FVector(0.0f, 0.0f, PreferredHeight) - Location;
 		const float Distance = ToPlayer.Size();
@@ -241,7 +262,7 @@ void ACubeEnemy::Fly(float DeltaSeconds)
 	// a skull keeps turning back to stare at the player, never quite still
 	if (bFacePlayer)
 	{
-		if (const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+		if (Player)
 		{
 			FRotator Want = (Player->GetActorLocation() - Location).Rotation();
 			Want.Pitch += FaceWobble * FMath::PerlinNoise1D(T * 2.0f + NoiseSeed.Z);
@@ -251,6 +272,12 @@ void ACubeEnemy::Fly(float DeltaSeconds)
 			SetActorRotation(FMath::RInterpTo(GetActorRotation(), Want, DeltaSeconds, TurnSpeed));
 		}
 	}
+}
+
+void ACubeEnemy::SetHome(ATowerZone* Zone, const FVector& Point)
+{
+	HomeZone = Zone;
+	HomePoint = Point;
 }
 
 void ACubeEnemy::Ignite(float DamagePerSecond, float Duration, AController* By)

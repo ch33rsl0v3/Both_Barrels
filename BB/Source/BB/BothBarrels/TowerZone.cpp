@@ -1,6 +1,7 @@
 // Both Barrels
 
 #include "TowerZone.h"
+#include "CubeEnemy.h"
 #include "Components/BoxComponent.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -21,7 +22,7 @@ void ATowerZone::Tick(float DeltaSeconds)
 
 	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
 
-	// the zone only works while the player is in it, the enemies already out keep chasing him anyway
+	// the zone only works while the player is in it; its enemies give up on him once he leaves (ACubeEnemy::SetHome)
 	if (!Player || !IsInside(Player->GetActorLocation()))
 	{
 		return;
@@ -62,6 +63,11 @@ void ATowerZone::SpawnOne(const FVector& PlayerLocation)
 	if (AActor* Enemy = GetWorld()->SpawnActor<AActor>(Kind->Class, Location, FRotator(0.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f), Params))
 	{
 		Alive.Add(Enemy);
+
+		if (ACubeEnemy* Cube = Cast<ACubeEnemy>(Enemy))
+		{
+			Cube->SetHome(this, Enemy->GetActorLocation());
+		}
 	}
 }
 

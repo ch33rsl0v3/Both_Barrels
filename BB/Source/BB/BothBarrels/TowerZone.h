@@ -63,6 +63,9 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** Is this point on the zone's floor */
+	bool IsInside(const FVector& WorldLocation) const;
+
 protected:
 
 	/** Brings one more enemy in, if the zone has room for it */
@@ -73,8 +76,6 @@ protected:
 
 	/** A free spot in the zone at the right distance from the player, false if none was found */
 	bool FindSpawnPoint(const FVector& PlayerLocation, FVector& OutLocation) const;
-
-	bool IsInside(const FVector& WorldLocation) const;
 
 	TArray<TWeakObjectPtr<AActor>> Alive;
 

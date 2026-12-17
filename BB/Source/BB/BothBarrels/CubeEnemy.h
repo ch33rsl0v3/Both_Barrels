@@ -13,6 +13,7 @@ class UMaterialInterface;
 class UNiagaraSystem;
 class USoundBase;
 class UBlastBalls;
+class ATowerZone;
 
 /**
  *  Test enemy: a flying cube. It flits around the player at random, bleeds where pellets hit
@@ -89,6 +90,14 @@ protected:
 	/** Preferred height above the player, min and max */
 	UPROPERTY(EditAnywhere, Category="Flight")
 	FVector2D HeightAbovePlayer = FVector2D(-100.0f, 500.0f);
+
+	/** After the player leaves its floor it gives up this soon and flies back home */
+	UPROPERTY(EditAnywhere, Category="Flight", meta = (ClampMin = 0, Units = "Seconds"))
+	float GiveUpDelay = 1.5f;
+
+	/** Flying home it goes this much faster than usual */
+	UPROPERTY(EditAnywhere, Category="Flight", meta = (ClampMin = 0))
+	float HomeSpeedScale = 1.4f;
 
 	/** It pulls up if the ground is closer than this */
 	UPROPERTY(EditAnywhere, Category="Flight", meta = (ClampMin = 0, Units = "cm"))
@@ -296,6 +305,13 @@ protected:
 	/** Frozen: seconds left */
 	float FreezeLeft = 0.0f;
 
+	/** The floor that sent it, and where it came in: it only hunts the player there */
+	TWeakObjectPtr<ATowerZone> HomeZone;
+	FVector HomePoint = FVector::ZeroVector;
+
+	/** How long the player has been off its floor */
+	float PlayerAwayTime = 0.0f;
+
 public:
 
 	ACubeEnemy();
@@ -316,6 +332,9 @@ public:
 	bool IsFrozen() const { return FreezeLeft > 0.0f; }
 
 	bool IsBurning() const { return BurnLeft > 0.0f; }
+
+	/** Ties it to the floor that sent it: when the player leaves that floor it gives up and goes back */
+	void SetHome(ATowerZone* Zone, const FVector& Point);
 
 protected:
 
