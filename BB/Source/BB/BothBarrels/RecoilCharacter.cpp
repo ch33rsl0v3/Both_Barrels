@@ -1,6 +1,7 @@
 // Both Barrels
 
 #include "RecoilCharacter.h"
+#include "PelletTracers.h"
 #include "DoubleBarrelShotgun.h"
 #include "EnhancedInputComponent.h"
 #include "Camera/CameraComponent.h"
@@ -278,6 +279,12 @@ void ARecoilCharacter::OnWeaponActivated(AShooterWeapon* Weapon)
 		Shotgun->GetComponents<UPrimitiveComponent>(Parts);
 		for (UPrimitiveComponent* Part : Parts)
 		{
+			// the pellet tracers fly in the world with their own stencil, they are not part of the gun's look
+			if (Part->IsA<UPelletTracers>())
+			{
+				continue;
+			}
+
 			Part->SetRenderCustomDepth(true);
 			Part->SetCustomDepthStencilValue(UnfilteredStencil);
 		}

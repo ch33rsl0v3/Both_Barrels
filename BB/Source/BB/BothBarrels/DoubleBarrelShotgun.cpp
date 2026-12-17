@@ -11,6 +11,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "Components/DecalComponent.h"
 #include "CubeChunk.h"
+#include "PelletTracers.h"
 #include "Components/SkinnedMeshComponent.h"
 #include "Engine/Texture.h"
 #include "Materials/MaterialInterface.h"
@@ -26,6 +27,9 @@ ADoubleBarrelShotgun::ADoubleBarrelShotgun()
 	MagazineSize = 2;
 	RefireRate = 0.15f;
 	bFullAuto = false;
+
+	Tracers = CreateDefaultSubobject<UPelletTracers>(TEXT("Tracers"));
+	Tracers->SetupAttachment(RootComponent);
 }
 
 void ADoubleBarrelShotgun::Fire()
@@ -103,8 +107,13 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 	TArray<FVector> BlastPoints;
 	FVector SelfPush = FVector::ZeroVector;
 
+	// the tracers start at the muzzle the player sees; the pellets themselves fly from the eye, where the crosshair is
+	const FVector Muzzle = GetMuzzleLocation(ViewLocation);
+
 	for (int32 Pellet = 0; Pellet < Fired * PelletsPerBarrel; ++Pellet)
 	{
+		TArray<FVector> Trail = { Muzzle };
+
 		FVector Start = ViewLocation;
 		FVector Direction = FMath::VRandCone(AimDirection, ConeHalfAngle);
 		float RangeLeft = Range;
@@ -120,6 +129,7 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 			if (!World->LineTraceSingleByObjectType(Hit, Start, End, ObjectTypes, Bounce == 0 ? QueryParams : BouncedParams))
 			{
 				PelletEnds.Add(End);
+				Trail.Add(End);
 
 				if (bDrawPellets)
 				{
@@ -135,6 +145,7 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 			}
 
 			AActor* HitActor = Hit.GetActor();
+			Trail.Add(Hit.ImpactPoint);
 
 			// our own pellet came back: it doesn't hurt, it shoves
 			if (HitActor && HitActor == GetOwner())
@@ -180,6 +191,11 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 			Start = Hit.ImpactPoint + Hit.ImpactNormal * 2.0f;
 			RangeLeft -= Hit.Distance;
 			Damage *= RicochetDamage;
+		}
+
+		if (Tracers)
+		{
+			Tracers->Launch(Trail);
 		}
 	}
 
@@ -264,6 +280,21 @@ void ADoubleBarrelShotgun::SpawnImpact(const FHitResult& Hit, bool bWithEffect)
 		// The material uses that opacity to shrink the hole from the edge
 		Hole->SetFadeOut(BulletHoleLife, BulletHoleFade, false);
 	}
+}
+
+FVector ADoubleBarrelShotgun::GetMuzzleLocation(const FVector& Fallback) const
+{
+	TInlineComponentArray<USceneComponent*> Components(this);
+
+	for (const USceneComponent* Component : Components)
+	{
+		if (Component->GetFName() == MuzzleComponentName)
+		{
+			return GetDrawnLocation(Component->GetComponentLocation());
+		}
+	}
+
+	return Fallback;
 }
 
 FVector ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* Controller)

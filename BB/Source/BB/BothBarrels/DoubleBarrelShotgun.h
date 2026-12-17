@@ -8,6 +8,7 @@
 
 class UMaterialInterface;
 class UNiagaraSystem;
+class UPelletTracers;
 class USoundBase;
 
 /**
@@ -136,6 +137,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades")
 	TObjectPtr<USoundBase> BlastSound;
 
+	/** Every pellet's flight drawn as a streak from the muzzle */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Shotgun|Tracers")
+	TObjectPtr<UPelletTracers> Tracers;
+
+	/** The streaks start at this component of the gun blueprint, where the player sees the muzzle */
+	UPROPERTY(EditAnywhere, Category="Shotgun|Tracers")
+	FName MuzzleComponentName = TEXT("MuzzleFlash");
+
 	/** Bursts of one shot closer than this to each other become one bigger burst: fewer effects, same damage */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0, Units = "cm"))
 	float BlastMergeDistance = 120.0f;
@@ -253,6 +262,9 @@ protected:
 
 	/** Hole and sparks where one pellet hit. bWithEffect = false leaves only the hole */
 	void SpawnImpact(const FHitResult& Hit, bool bWithEffect);
+
+	/** Where the tracers start: the muzzle as the player sees it, or the eye if the gun has no muzzle */
+	FVector GetMuzzleLocation(const FVector& Fallback) const;
 
 	/** Explosive shot: bursts at the points where the pellets landed, close ones merged. Returns the push they give the shooter */
 	FVector Blast(const TArray<FVector>& Points, AController* Controller);
