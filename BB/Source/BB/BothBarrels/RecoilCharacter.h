@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "ShooterCharacter.h"
 #include "Upgrades.h"
+#include "PauseMenu.h"
 #include "RecoilCharacter.generated.h"
 
 class ADoubleBarrelShotgun;
@@ -17,6 +18,8 @@ class USoundBase;
 class UAudioComponent;
 class UUpgradeScreen;
 class UBloodThermometer;
+class USoundClass;
+class USoundMix;
 
 /** One rust stain growing out of a kill */
 struct FRustSpot
@@ -45,6 +48,31 @@ protected:
 	/** Reload before the gun is empty */
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* ReloadAction;
+
+	/** Stops the game and opens the pause menu: Esc, and P for the editor where Esc ends the play session */
+	UPROPERTY(EditAnywhere, Category="Input")
+	UInputAction* PauseAction;
+
+	// ---------- settings: the pause menu and what its sliders move ----------
+
+	/** Pictures, fonts and sounds of the pause menu */
+	UPROPERTY(EditAnywhere, Category="Settings")
+	FMenuArt MenuArt;
+
+	/** Holds the volume of the music and the effects classes; pushed once at the start */
+	UPROPERTY(EditAnywhere, Category="Settings")
+	TObjectPtr<USoundMix> SettingsMix;
+
+	/** The arena music plays in this class, the Music slider sets its volume */
+	UPROPERTY(EditAnywhere, Category="Settings")
+	TObjectPtr<USoundClass> MusicClass;
+
+	/** Every other sound: the project's default sound class, the Effects slider sets its volume */
+	UPROPERTY(EditAnywhere, Category="Settings")
+	TObjectPtr<USoundClass> EffectsClass;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UPauseMenu> PauseMenu;
 
 	/** Weapon given on spawn */
 	UPROPERTY(EditAnywhere, Category="Weapons")
@@ -348,6 +376,21 @@ public:
 	void RustPaint(bool bEnabled);
 
 	virtual void Tick(float DeltaSeconds) override;
+
+	/** Stops the game and shows the pause menu. Not while the level up windows hang */
+	UFUNCTION(BlueprintCallable, Category="Settings")
+	void OpenPauseMenu();
+
+	/** Takes the pause menu away and lets the game go on */
+	UFUNCTION(BlueprintCallable, Category="Settings")
+	void ClosePauseMenu();
+
+	/** Puts the saved settings into the game: volumes, field of view. The mouse ones are read on every look */
+	UFUNCTION(BlueprintCallable, Category="Settings")
+	void ApplyPlayerSettings();
+
+	/** Mouse look with the player's sensitivity and Y invert */
+	virtual void DoAim(float Yaw, float Pitch) override;
 
 	/** Console: MusicVol 0 (silent) / MusicVol 0.6 (normal) / MusicVol 1 (loud) */
 	UFUNCTION(Exec)

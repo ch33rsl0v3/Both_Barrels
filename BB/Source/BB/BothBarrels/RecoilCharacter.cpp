@@ -22,6 +22,11 @@
 #include "BloodThermometer.h"
 #include "Blueprint/UserWidget.h"
 #include "GameFramework/PlayerController.h"
+#include "BBGameUserSettings.h"
+#include "PauseMenu.h"
+#include "AudioDevice.h"
+#include "Sound/SoundClass.h"
+#include "Sound/SoundMix.h"
 
 ARecoilCharacter::ARecoilCharacter()
 {
@@ -93,8 +98,108 @@ void ARecoilCharacter::BeginPlay()
 
 		if (Music)
 		{
+			// the music has its own volume slider, and keeps playing under the pause menu so you hear it change
+			Music->SoundClassOverride = MusicClass;
+			Music->bIsUISound = true;
 			Music->Play();
 		}
+	}
+
+	// the volume mix stays on for the whole level, the sliders only change its numbers
+	if (SettingsMix)
+	{
+		UGameplayStatics::PushSoundMixModifier(this, SettingsMix);
+	}
+
+	ApplyPlayerSettings();
+}
+
+void ARecoilCharacter::ApplyPlayerSettings()
+{
+	const UBBGameUserSettings* Settings = UBBGameUserSettings::Get();
+
+	if (!Settings)
+	{
+		return;
+	}
+
+	// master: the whole audio device of this world
+	if (FAudioDeviceHandle AudioDevice = GetWorld()->GetAudioDevice())
+	{
+		AudioDevice->SetTransientPrimaryVolume(Settings->MasterVolume);
+	}
+
+	// music and effects: our mix overrides the volume of each class
+	if (SettingsMix && MusicClass)
+	{
+		UGameplayStatics::SetSoundMixClassOverride(this, SettingsMix, MusicClass, Settings->MusicVolume, 1.0f, 0.0f, false);
+	}
+
+	if (SettingsMix && EffectsClass)
+	{
+		UGameplayStatics::SetSoundMixClassOverride(this, SettingsMix, EffectsClass, Settings->EffectsVolume, 1.0f, 0.0f, false);
+	}
+
+	// the world camera only: the gun is drawn with its own first person field of view and doesn't stretch
+	GetFirstPersonCameraComponent()->SetFieldOfView(Settings->FieldOfView);
+}
+
+void ARecoilCharacter::DoAim(float Yaw, float Pitch)
+{
+	float Scale = 1.0f;
+	float PitchSign = 1.0f;
+
+	if (const UBBGameUserSettings* Settings = UBBGameUserSettings::Get())
+	{
+		Scale = Settings->MouseSensitivity;
+		PitchSign = Settings->bInvertMouseY ? -1.0f : 1.0f;
+	}
+
+	Super::DoAim(Yaw * Scale, Pitch * Scale * PitchSign);
+}
+
+void ARecoilCharacter::OpenPauseMenu()
+{
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+
+	// the level up windows are a pause of their own
+	if (!PlayerController || PauseMenu || bChoosing)
+	{
+		return;
+	}
+
+	PauseMenu = CreateWidget<UPauseMenu>(PlayerController, UPauseMenu::StaticClass());
+	PauseMenu->Open(this, MenuArt);
+	PauseMenu->AddToViewport(20);
+
+	PlayerController->SetPause(true);
+
+	// keys go to the menu (Esc / P back), the mouse is free in the middle of the screen
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(PauseMenu->TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
+	PlayerController->SetInputMode(InputMode);
+	PlayerController->SetShowMouseCursor(true);
+
+	int32 Width = 0;
+	int32 Height = 0;
+	PlayerController->GetViewportSize(Width, Height);
+	PlayerController->SetMouseLocation(Width / 2, Height / 2);
+}
+
+void ARecoilCharacter::ClosePauseMenu()
+{
+	if (PauseMenu)
+	{
+		PauseMenu->RemoveFromParent();
+		PauseMenu = nullptr;
+	}
+
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		PlayerController->SetPause(false);
+		PlayerController->SetInputMode(FInputModeGameOnly());
+		PlayerController->SetShowMouseCursor(false);
 	}
 }
 
@@ -114,6 +219,11 @@ void ARecoilCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		Blood->OnKill.Remove(KillHandle);
 		Blood->OnBloodEarned.Remove(BloodHandle);
+	}
+
+	if (SettingsMix)
+	{
+		UGameplayStatics::PopSoundMixModifier(this, SettingsMix);
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -171,6 +281,11 @@ void ARecoilCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 	{
 		EnhancedInputComponent->BindAction(FireBothAction, ETriggerEvent::Started, this, &ARecoilCharacter::DoFireBoth);
 		EnhancedInputComponent->BindAction(ReloadAction, ETriggerEvent::Started, this, &ARecoilCharacter::DoReload);
+
+		if (PauseAction)
+		{
+			EnhancedInputComponent->BindAction(PauseAction, ETriggerEvent::Started, this, &ARecoilCharacter::OpenPauseMenu);
+		}
 	}
 }
 
