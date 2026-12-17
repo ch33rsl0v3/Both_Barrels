@@ -104,6 +104,9 @@ protected:
 
 public:
 
+	UStaticMeshComponent* GetHoop() const { return Hoop; }
+
+
 	ASwingingChandelier();
 
 	virtual void Tick(float DeltaSeconds) override;
