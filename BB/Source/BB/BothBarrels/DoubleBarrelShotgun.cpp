@@ -12,6 +12,9 @@
 #include "Components/DecalComponent.h"
 #include "CubeChunk.h"
 #include "PelletTracers.h"
+#include "LightningBolts.h"
+#include "CubeEnemy.h"
+#include "EngineUtils.h"
 #include "Components/SkinnedMeshComponent.h"
 #include "Engine/Texture.h"
 #include "Materials/MaterialInterface.h"
@@ -30,6 +33,9 @@ ADoubleBarrelShotgun::ADoubleBarrelShotgun()
 
 	Tracers = CreateDefaultSubobject<UPelletTracers>(TEXT("Tracers"));
 	Tracers->SetupAttachment(RootComponent);
+
+	Bolts = CreateDefaultSubobject<ULightningBolts>(TEXT("Bolts"));
+	Bolts->SetupAttachment(RootComponent);
 }
 
 void ADoubleBarrelShotgun::Fire()
@@ -201,6 +207,21 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 
 	SelfPush += Blast(BlastPoints, Controller);
 
+	if (ChainJumps > 0)
+	{
+		TArray<AActor*> Struck;
+
+		for (const FHitResult& Hit : Hits)
+		{
+			if (Cast<ACubeEnemy>(Hit.GetActor()))
+			{
+				Struck.AddUnique(Hit.GetActor());
+			}
+		}
+
+		ChainLightning(Struck, Controller);
+	}
+
 	// our own bursts and pellets throw us: on top of the recoil, in their own direction
 	if (ACharacter* Shooter = Cast<ACharacter>(GetOwner()); Shooter && !SelfPush.IsNearlyZero())
 	{
@@ -295,6 +316,85 @@ FVector ADoubleBarrelShotgun::GetMuzzleLocation(const FVector& Fallback) const
 	}
 
 	return Fallback;
+}
+
+void ADoubleBarrelShotgun::ChainLightning(TArray<AActor*> Struck, AController* Controller)
+{
+	UWorld* World = GetWorld();
+
+	if (!World || Struck.Num() == 0)
+	{
+		return;
+	}
+
+	// bolts go around pillars, not through them
+	FCollisionQueryParams WallParams(SCENE_QUERY_STAT(ChainLightning));
+	WallParams.AddIgnoredActor(this);
+	WallParams.AddIgnoredActor(GetOwner());
+
+	// the skulls the shot hit start the chains; a skull is struck once per shot, so chains don't loop between two
+	const int32 Seeds = Struck.Num();
+	bool bAnyBolt = false;
+
+	for (int32 Seed = 0; Seed < Seeds; ++Seed)
+	{
+		AActor* Current = Struck[Seed];
+
+		for (int32 Jump = 0; Jump < ChainJumps && Current; ++Jump)
+		{
+			ACubeEnemy* Next = nullptr;
+			float NextDistance = ChainRange;
+
+			for (TActorIterator<ACubeEnemy> It(World); It; ++It)
+			{
+				ACubeEnemy* Enemy = *It;
+
+				if (Enemy->IsDead() || Struck.Contains(Enemy))
+				{
+					continue;
+				}
+
+				const float Distance = FVector::Dist(Current->GetActorLocation(), Enemy->GetActorLocation());
+
+				if (Distance >= NextDistance)
+				{
+					continue;
+				}
+
+				FHitResult Wall;
+
+				if (World->LineTraceSingleByObjectType(Wall, Current->GetActorLocation(), Enemy->GetActorLocation(), FCollisionObjectQueryParams(ECC_WorldStatic), WallParams))
+				{
+					continue;
+				}
+
+				Next = Enemy;
+				NextDistance = Distance;
+			}
+
+			if (!Next)
+			{
+				break;
+			}
+
+			Struck.Add(Next);
+
+			if (Bolts)
+			{
+				Bolts->Strike(Current->GetActorLocation(), Next->GetActorLocation());
+			}
+
+			UGameplayStatics::ApplyDamage(Next, ChainDamage, Controller, this, nullptr);
+			bAnyBolt = true;
+			Current = Next;
+		}
+	}
+
+	// one crackle for the whole shot, however many bolts
+	if (bAnyBolt && ChainSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, ChainSound, Struck[0]->GetActorLocation());
+	}
 }
 
 FVector ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* Controller)

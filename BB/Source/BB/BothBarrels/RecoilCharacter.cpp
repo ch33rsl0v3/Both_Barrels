@@ -774,6 +774,33 @@ void ARecoilCharacter::ApplyUpgrade(const FUpgradeCard& Card)
 		++RerollsPerChoice;
 		break;
 
+	case EUpgradeKind::ChainLightning:
+		// the first bolt jumps twice, every next one once more; the price is weaker pellets
+		if (Shotgun)
+		{
+			Shotgun->SetChainJumps(Shotgun->GetChainJumps() > 0 ? Shotgun->GetChainJumps() + 1 : 2);
+			Shotgun->SetDamagePerPellet(Shotgun->GetDamagePerPellet() * 0.9f);
+		}
+		break;
+
+	case EUpgradeKind::Buckshot:
+		// more pellets, but they spread wider
+		if (Shotgun)
+		{
+			Shotgun->SetPelletsPerBarrel(Shotgun->GetPelletsPerBarrel() + 3);
+			Shotgun->SetSpreadAngle(Shotgun->GetSpreadAngle() * 1.15f);
+		}
+		break;
+
+	case EUpgradeKind::LeadShot:
+		// heavier pellets hit harder and fall short
+		if (Shotgun)
+		{
+			Shotgun->SetDamagePerPellet(Shotgun->GetDamagePerPellet() + 3.0f);
+			Shotgun->SetRange(Shotgun->GetRange() * 0.8f);
+		}
+		break;
+
 	case EUpgradeKind::ExplosiveShot:
 		// pellets burst where they land, bigger every level; bursts close by throw you too
 		if (Shotgun)

@@ -19,7 +19,10 @@ enum class EUpgradeKind : uint8
 	BatWings,
 	Ricochet,
 	ExplosiveShot,
-	LizardTail
+	LizardTail,
+	ChainLightning,
+	Buckshot,
+	LeadShot
 };
 
 /** One stained-glass window in the level-up offer */

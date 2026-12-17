@@ -9,6 +9,7 @@
 class UMaterialInterface;
 class UNiagaraSystem;
 class UPelletTracers;
+class ULightningBolts;
 class USoundBase;
 
 /**
@@ -145,6 +146,25 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Shotgun|Tracers")
 	FName MuzzleComponentName = TEXT("MuzzleFlash");
 
+	/** Chain lightning: every skull the shot hits sends a bolt on to the nearest skull, and that one on to the next, this many jumps. 0 = no lightning */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 0))
+	int32 ChainJumps = 0;
+
+	/** Damage of one bolt */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0))
+	float ChainDamage = 12.0f;
+
+	/** How far a bolt can jump */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0, Units = "cm"))
+	float ChainRange = 1000.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades")
+	TObjectPtr<USoundBase> ChainSound;
+
+	/** The bolts themselves */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades")
+	TObjectPtr<ULightningBolts> Bolts;
+
 	/** Bursts of one shot closer than this to each other become one bigger burst: fewer effects, same damage */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0, Units = "cm"))
 	float BlastMergeDistance = 120.0f;
@@ -230,6 +250,31 @@ public:
 	/** Ricochet upgrade: how many times a pellet bounces off walls */
 	void SetRicochets(int32 Count) { Ricochets = FMath::Clamp(Count, 0, 4); }
 
+	/** Chain lightning: how many jumps a bolt makes from each skull the shot hits */
+	UFUNCTION(BlueprintCallable, Category="Shotgun|Upgrades")
+	void SetChainJumps(int32 Count) { ChainJumps = FMath::Max(Count, 0); }
+
+	UFUNCTION(BlueprintPure, Category="Shotgun|Upgrades")
+	int32 GetChainJumps() const { return ChainJumps; }
+
+	UFUNCTION(BlueprintCallable, Category="Shotgun")
+	void SetDamagePerPellet(float Damage) { DamagePerPellet = FMath::Max(Damage, 0.0f); }
+
+	UFUNCTION(BlueprintPure, Category="Shotgun")
+	float GetDamagePerPellet() const { return DamagePerPellet; }
+
+	UFUNCTION(BlueprintCallable, Category="Shotgun")
+	void SetSpreadAngle(float Degrees) { SpreadAngle = FMath::Clamp(Degrees, 0.0f, 45.0f); }
+
+	UFUNCTION(BlueprintPure, Category="Shotgun")
+	float GetSpreadAngle() const { return SpreadAngle; }
+
+	UFUNCTION(BlueprintCallable, Category="Shotgun")
+	void SetRange(float Distance) { Range = FMath::Max(Distance, 100.0f); }
+
+	UFUNCTION(BlueprintPure, Category="Shotgun")
+	float GetRange() const { return Range; }
+
 	int32 GetRicochets() const { return Ricochets; }
 
 	/** Explosive shot upgrade: size of the burst where each pellet lands, 0 turns it off */
@@ -268,6 +313,9 @@ protected:
 
 	/** Explosive shot: bursts at the points where the pellets landed, close ones merged. Returns the push they give the shooter */
 	FVector Blast(const TArray<FVector>& Points, AController* Controller);
+
+	/** Chain lightning: from every skull in Struck a bolt jumps on to the nearest unhurt skull, ChainJumps times */
+	void ChainLightning(TArray<AActor*> Struck, AController* Controller);
 
 	/** Template fire path (left mouse through FireAction). One click = one barrel */
 	virtual void Fire() override;
