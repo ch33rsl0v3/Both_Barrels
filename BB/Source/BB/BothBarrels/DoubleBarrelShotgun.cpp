@@ -13,6 +13,7 @@
 #include "CubeChunk.h"
 #include "PelletTracers.h"
 #include "LightningBolts.h"
+#include "BlastBalls.h"
 #include "CubeEnemy.h"
 #include "EngineUtils.h"
 #include "Components/SkinnedMeshComponent.h"
@@ -36,6 +37,9 @@ ADoubleBarrelShotgun::ADoubleBarrelShotgun()
 
 	Bolts = CreateDefaultSubobject<ULightningBolts>(TEXT("Bolts"));
 	Bolts->SetupAttachment(RootComponent);
+
+	BlastBalls = CreateDefaultSubobject<UBlastBalls>(TEXT("BlastBalls"));
+	BlastBalls->SetupAttachment(RootComponent);
 }
 
 void ADoubleBarrelShotgun::Fire()
@@ -406,7 +410,16 @@ FVector ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* 
 		return Push;
 	}
 
-	// close bursts merge into one: a whole shot into one wall is one big bang, not forty small ones
+	// the eye gets every pellet's own little fireball...
+	if (BlastBalls)
+	{
+		for (const FVector& Point : Points)
+		{
+			BlastBalls->Pop(Point, BlastRadius * BlastBallSize);
+		}
+	}
+
+	// ...the damage is counted in merged bursts: a whole shot into one wall is one big bang, not forty small ones
 	struct FBurst
 	{
 		FVector Center;
@@ -443,6 +456,11 @@ FVector ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* 
 		if (BlastEffect)
 		{
 			UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, BlastEffect, Burst.Center, FRotator::ZeroRotator, FVector(Radius / 100.0f));
+		}
+
+		if (BlastSmokeClass)
+		{
+			GetWorld()->SpawnActor<AActor>(BlastSmokeClass, Burst.Center, FRotator::ZeroRotator);
 		}
 
 		// it throws us too: hard up close, nothing at the edge of the reach. Big bursts a bit harder
@@ -589,6 +607,11 @@ void ADoubleBarrelShotgun::SetBarrelLength(float Length)
 void ADoubleBarrelShotgun::BeginPlay()
 {
 	Super::BeginPlay();
+
+	if (BlastBalls && BlastBallMaterial)
+	{
+		BlastBalls->SetMaterial(0, BlastBallMaterial);
+	}
 
 	WarmUpSkins();
 }

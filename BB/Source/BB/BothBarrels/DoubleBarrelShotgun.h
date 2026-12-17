@@ -10,6 +10,7 @@ class UMaterialInterface;
 class UNiagaraSystem;
 class UPelletTracers;
 class ULightningBolts;
+class UBlastBalls;
 class USoundBase;
 
 /**
@@ -137,6 +138,22 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades")
 	TObjectPtr<USoundBase> BlastSound;
+
+	/** Every pellet that lands pops a fireball this big, as a share of the blast radius */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0))
+	float BlastBallSize = 0.45f;
+
+	/** The fireballs' material: bright core, darker rim, the style filter does the colours */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades")
+	TObjectPtr<UMaterialInterface> BlastBallMaterial;
+
+	/** What is left after a burst: a puff of smoke */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades")
+	TSubclassOf<AActor> BlastSmokeClass;
+
+	/** The fireballs themselves */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades")
+	TObjectPtr<UBlastBalls> BlastBalls;
 
 	/** Every pellet's flight drawn as a streak from the muzzle */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Shotgun|Tracers")

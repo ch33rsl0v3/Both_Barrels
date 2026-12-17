@@ -2,6 +2,7 @@
 
 #include "RecoilCharacter.h"
 #include "PelletTracers.h"
+#include "BlastBalls.h"
 #include "DoubleBarrelShotgun.h"
 #include "EnhancedInputComponent.h"
 #include "Camera/CameraComponent.h"
@@ -279,8 +280,8 @@ void ARecoilCharacter::OnWeaponActivated(AShooterWeapon* Weapon)
 		Shotgun->GetComponents<UPrimitiveComponent>(Parts);
 		for (UPrimitiveComponent* Part : Parts)
 		{
-			// the pellet tracers fly in the world with their own stencil, they are not part of the gun's look
-			if (Part->IsA<UPelletTracers>())
+			// tracers, bolts and fireballs fly in the world with their own stencils, they are not part of the gun's look
+			if (Part->IsA<UPelletTracers>() || Part->IsA<UBlastBalls>())
 			{
 				continue;
 			}
