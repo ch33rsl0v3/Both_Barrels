@@ -20,6 +20,13 @@
  "hang": {
   "length_cm": 450.0
  },
+ "sag_tight": {
+  "span_cm": 4485.8809589461625,
+  "sag_cm": 200.0
+ },
+ "thin": {
+  "length_cm": 150.0
+ },
  "chandelier": {
   "ring_cm": 600.0,
   "lug_z_cm": 95.0,
