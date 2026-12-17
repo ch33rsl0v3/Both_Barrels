@@ -1,0 +1,31 @@
+{
+ "taut": {
+  "length_cm": 2245.81007040098,
+  "pitch_deg": 35.52668454380432,
+  "links": 45
+ },
+ "sag": {
+  "span_cm": 4485.8809589461625,
+  "sag_cm": 500.0,
+  "links": 94
+ },
+ "hang": {
+  "length_cm": 450.0
+ },
+ "chandelier": {
+  "ring_cm": 600.0,
+  "lug_z_cm": 95.0,
+  "z_cm": 4500.0,
+  "hook_r_cm": 620.0,
+  "hook_z_cm": -48
+ },
+ "cage": {
+  "height_cm": 275.0
+ },
+ "anchor": {
+  "d_cm": 2472.7412807017454,
+  "eye_cm": 45,
+  "z_cm": 5900.0
+ },
+ "step_cm": 49.0
+}
