@@ -1,8 +1,16 @@
 {
- "taut": {
-  "length_cm": 2245.81007040098,
-  "pitch_deg": 35.52668454380432,
-  "links": 45
+ "bridle": {
+  "length_cm": 965.0,
+  "pitch_deg": 53.13010235415598,
+  "links": 19
+ },
+ "stay": {
+  "length_cm": 2625.6289936517474,
+  "pitch_deg": 22.387032762343786,
+  "rise_cm": 1000.0
+ },
+ "junction": {
+  "above_lug_cm": 800.0
  },
  "sag": {
   "span_cm": 4485.8809589461625,
@@ -15,7 +23,6 @@
  "chandelier": {
   "ring_cm": 600.0,
   "lug_z_cm": 95.0,
-  "z_cm": 4500.0,
   "hook_r_cm": 620.0,
   "hook_z_cm": -48
  },
@@ -24,8 +31,7 @@
  },
  "anchor": {
   "d_cm": 2472.7412807017454,
-  "eye_cm": 45,
-  "z_cm": 5900.0
+  "eye_cm": 45
  },
  "step_cm": 49.0
 }
