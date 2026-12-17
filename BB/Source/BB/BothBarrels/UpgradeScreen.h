@@ -48,6 +48,13 @@ public:
 	UPROPERTY(EditAnywhere, Category="Choice")
 	FVector2D RankCenter = FVector2D(150.0f, 22.0f);
 
+	/** Lizard Tail's Reroll button: its size and how far below the screen centre its middle is */
+	UPROPERTY(EditAnywhere, Category="Choice")
+	FVector2D RerollSize = FVector2D(300.0f, 92.0f);
+
+	UPROPERTY(EditAnywhere, Category="Choice")
+	float RerollDrop = 340.0f;
+
 	/** Seconds the glass flies before the game goes on */
 	UPROPERTY(EditAnywhere, Category="Choice")
 	float BreakTime = 0.7f;
@@ -57,6 +64,12 @@ public:
 
 	/** Takes the window in this slot, as if it was clicked */
 	void PickSlot(int32 Window);
+
+	/** Lizard Tail: shows the Reroll button with this picture, hides it when none are left */
+	void SetRerolls(int32 Count, UTexture2D* Picture);
+
+	/** Lizard Tail: the windows drop off and these grow in their place */
+	void Reroll(const TArray<UTexture2D*>& Pictures, const TArray<UTexture2D*>& RankPictures, const TArray<int32>& InCardIndices);
 
 protected:
 
@@ -74,6 +87,14 @@ protected:
 
 	/** Moves, scales and fades a window together with its medallion */
 	void PoseWindow(int32 Window, const FWidgetTransform& Transform, float Opacity);
+
+	/** Hangs the windows and their medallions side by side around the screen centre */
+	void AddWindows(const TArray<UTexture2D*>& Pictures, const TArray<UTexture2D*>& RankPictures);
+
+	bool IsRerollUnderMouse() const;
+
+	/** Windows the lizard tail dropped: they fall off the screen and are gone */
+	void UpdateDropped(float DeltaSeconds);
 
 	TWeakObjectPtr<ARecoilCharacter> Player;
 
@@ -104,6 +125,23 @@ protected:
 	TArray<TObjectPtr<UImage>> ShardImages;
 
 	TArray<FGlassShard> Shards;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UImage> RerollButton;
+
+	float RerollGlow = 0.0f;
+
+	/** Keeps the dropped window images alive while they fall */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UImage>> DroppedImages;
+
+	TArray<FGlassShard> Dropped;
+
+	/** Real seconds since the last reroll, for the falling windows */
+	float DropTime = 0.0f;
+
+	/** Real seconds since these windows were hung, for their drop-in */
+	float WindowsTime = 0.0f;
 
 	TArray<int32> CardIndices;
 

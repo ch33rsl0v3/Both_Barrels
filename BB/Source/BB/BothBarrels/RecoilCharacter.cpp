@@ -463,7 +463,7 @@ void ARecoilCharacter::Bleed(float Amount)
 	EarnBlood(Amount);
 }
 
-void ARecoilCharacter::OfferUpgrades()
+TArray<int32> ARecoilCharacter::BuildOffer(const TArray<int32>& Skip) const
 {
 	// what can still be taken, sorted four ways: gun or body, something new or one more level of what you have
 	TArray<int32> NewGun;
@@ -481,6 +481,12 @@ void ARecoilCharacter::OfferUpgrades()
 		}
 
 		if (Card.Kind == EUpgradeKind::ExtraBarrel && Shotgun && Shotgun->GetBarrelCount() >= Shotgun->GetMaxBarrels())
+		{
+			continue;
+		}
+
+		// windows the lizard tail just dropped don't grow back on the same level
+		if (Skip.Contains(Index))
 		{
 			continue;
 		}
@@ -543,6 +549,25 @@ void ARecoilCharacter::OfferUpgrades()
 		Offer.Insert(Mutation, FMath::Min(1, Offer.Num()));
 	}
 
+	return Offer;
+}
+
+void ARecoilCharacter::GetWindowArt(const TArray<int32>& Offer, TArray<UTexture2D*>& OutPictures, TArray<UTexture2D*>& OutRanks) const
+{
+	// a window that grows what you have wears a medallion with the level it brings: taken once, it offers II
+	for (const int32 CardIndex : Offer)
+	{
+		OutPictures.Add(UpgradePool[CardIndex].Picture);
+
+		const int32 RankIndex = TakenTimes[CardIndex] - 1;
+		OutRanks.Add(RankPictures.IsValidIndex(RankIndex) ? RankPictures[RankIndex].Get() : nullptr);
+	}
+}
+
+void ARecoilCharacter::OfferUpgrades()
+{
+	const TArray<int32> Offer = BuildOffer({});
+
 	if (Offer.Num() == 0)
 	{
 		// nothing left to give: the level still goes up
@@ -559,21 +584,17 @@ void ARecoilCharacter::OfferUpgrades()
 	}
 
 	bChoosing = true;
+	CurrentOffer = Offer;
+	ShownThisChoice = Offer;
+	RerollsLeft = RerollsPerChoice;
 
-	// a window that grows what you have wears a medallion with the level it brings: taken once, it offers II
 	TArray<UTexture2D*> Pictures;
 	TArray<UTexture2D*> Ranks;
-
-	for (const int32 CardIndex : Offer)
-	{
-		Pictures.Add(UpgradePool[CardIndex].Picture);
-
-		const int32 RankIndex = TakenTimes[CardIndex] - 1;
-		Ranks.Add(RankPictures.IsValidIndex(RankIndex) ? RankPictures[RankIndex].Get() : nullptr);
-	}
+	GetWindowArt(Offer, Pictures, Ranks);
 
 	UpgradeScreen = CreateWidget<UUpgradeScreen>(PlayerController, UUpgradeScreen::StaticClass());
 	UpgradeScreen->Open(this, CardMaterial, WindowBreakSound, Pictures, Ranks, Offer);
+	UpgradeScreen->SetRerolls(RerollsLeft, GetRerollPicture(RerollsLeft));
 	UpgradeScreen->AddToViewport(10);
 
 	// everything stops; the mouse is free and starts in the middle, between the windows
@@ -589,6 +610,38 @@ void ARecoilCharacter::OfferUpgrades()
 	int32 Height = 0;
 	PlayerController->GetViewportSize(Width, Height);
 	PlayerController->SetMouseLocation(Width / 2, Height * 3 / 4);
+}
+
+void ARecoilCharacter::RerollOffer()
+{
+	if (!bChoosing || !UpgradeScreen || RerollsLeft <= 0)
+	{
+		return;
+	}
+
+	// new windows, none of the ones already shown on this level; if that leaves nothing, only the current ones are left out
+	TArray<int32> Offer = BuildOffer(ShownThisChoice);
+
+	if (Offer.Num() == 0)
+	{
+		Offer = BuildOffer(CurrentOffer);
+	}
+
+	if (Offer.Num() == 0)
+	{
+		return;
+	}
+
+	--RerollsLeft;
+	CurrentOffer = Offer;
+	ShownThisChoice.Append(Offer);
+
+	TArray<UTexture2D*> Pictures;
+	TArray<UTexture2D*> Ranks;
+	GetWindowArt(Offer, Pictures, Ranks);
+
+	UpgradeScreen->Reroll(Pictures, Ranks, Offer);
+	UpgradeScreen->SetRerolls(RerollsLeft, GetRerollPicture(RerollsLeft));
 }
 
 void ARecoilCharacter::PickCard(int32 CardIndex)
@@ -635,6 +688,11 @@ void ARecoilCharacter::Pick(int32 Window)
 	{
 		UpgradeScreen->PickSlot(Window);
 	}
+}
+
+void ARecoilCharacter::Reroll()
+{
+	RerollOffer();
 }
 
 void ARecoilCharacter::Take(int32 CardIndex)
@@ -694,6 +752,27 @@ void ARecoilCharacter::ApplyUpgrade(const FUpgradeCard& Card)
 		// lighter: weaker gravity, always on
 		bBatWings = true;
 		FlyGravityScale *= BatWingsGravity;
+		break;
+
+	case EUpgradeKind::Ricochet:
+		// one more bounce off the walls; what comes back at you shoves you
+		if (Shotgun)
+		{
+			Shotgun->SetRicochets(Shotgun->GetRicochets() + 1);
+		}
+		break;
+
+	case EUpgradeKind::LizardTail:
+		// a Reroll button under the windows from the next choice on, one more each level of it
+		++RerollsPerChoice;
+		break;
+
+	case EUpgradeKind::ExplosiveShot:
+		// pellets burst where they land, bigger every level; bursts close by throw you too
+		if (Shotgun)
+		{
+			Shotgun->SetBlastRadius(Shotgun->GetBlastRadius() > 0.0f ? Shotgun->GetBlastRadius() + ExplosiveShotGrowth : ExplosiveShotRadius);
+		}
 		break;
 	}
 

@@ -56,12 +56,19 @@ void UUpgradeScreen::Open(ARecoilCharacter* InPlayer, UMaterialInterface* InCard
 	// make sure the tree exists before we add to it
 	TakeWidget();
 
+	AddWindows(Pictures, RankPictures);
+}
+
+void UUpgradeScreen::AddWindows(const TArray<UTexture2D*>& Pictures, const TArray<UTexture2D*>& RankPictures)
+{
 	UCanvasPanel* Root = Cast<UCanvasPanel>(WidgetTree->RootWidget);
 
 	if (!Root || !CardMaterial)
 	{
 		return;
 	}
+
+	WindowsTime = 0.0f;
 
 	const float Middle = (Pictures.Num() - 1) * 0.5f;
 
@@ -106,6 +113,120 @@ void UUpgradeScreen::Open(ARecoilCharacter* InPlayer, UMaterialInterface* InCard
 	}
 }
 
+void UUpgradeScreen::SetRerolls(int32 Count, UTexture2D* Picture)
+{
+	UCanvasPanel* Root = Cast<UCanvasPanel>(WidgetTree->RootWidget);
+
+	if (!Root)
+	{
+		return;
+	}
+
+	if (Count <= 0 || !Picture)
+	{
+		if (RerollButton)
+		{
+			RerollButton->SetVisibility(ESlateVisibility::Collapsed);
+		}
+
+		return;
+	}
+
+	// a stone plaque under the middle window
+	if (!RerollButton)
+	{
+		RerollButton = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+		RerollButton->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+
+		UCanvasPanelSlot* ButtonSlot = Root->AddChildToCanvas(RerollButton);
+		ButtonSlot->SetAnchors(FAnchors(0.5f, 0.5f));
+		ButtonSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+		ButtonSlot->SetSize(RerollSize);
+		ButtonSlot->SetPosition(FVector2D(0.0f, RerollDrop));
+	}
+
+	RerollButton->SetBrushFromTexture(Picture);
+	RerollButton->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+bool UUpgradeScreen::IsRerollUnderMouse() const
+{
+	return RerollButton && RerollButton->GetVisibility() != ESlateVisibility::Collapsed && FSlateApplication::IsInitialized()
+		&& RerollButton->GetCachedGeometry().IsUnderLocation(FSlateApplication::Get().GetCursorPos());
+}
+
+void UUpgradeScreen::Reroll(const TArray<UTexture2D*>& Pictures, const TArray<UTexture2D*>& RankPictures, const TArray<int32>& InCardIndices)
+{
+	if (PickedSlot != INDEX_NONE)
+	{
+		return;
+	}
+
+	// the old windows come off whole, like a dropped tail, and fall away with their medallions
+	for (int32 Window = 0; Window < Cards.Num(); ++Window)
+	{
+		for (UImage* Image : { Cards[Window].Get(), Ranks[Window].Get() })
+		{
+			if (!Image)
+			{
+				continue;
+			}
+
+			Image->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+
+			FGlassShard Piece;
+			Piece.Image = Image;
+			Piece.Velocity = FVector2D(FMath::FRandRange(-120.0f, 120.0f), FMath::FRandRange(-260.0f, -120.0f));
+			Piece.Spin = FMath::FRandRange(-90.0f, 90.0f);
+			Dropped.Add(Piece);
+			DroppedImages.Add(Image);
+		}
+	}
+
+	DropTime = 0.0f;
+
+	Cards.Reset();
+	CardInstances.Reset();
+	CardPictures.Reset();
+	Ranks.Reset();
+	Glow.Reset();
+	CardIndices = InCardIndices;
+
+	// and the new ones drop in from above, like when the screen opened
+	AddWindows(Pictures, RankPictures);
+}
+
+void UUpgradeScreen::UpdateDropped(float DeltaSeconds)
+{
+	if (Dropped.Num() == 0)
+	{
+		return;
+	}
+
+	DropTime += DeltaSeconds;
+
+	for (const FGlassShard& Piece : Dropped)
+	{
+		FWidgetTransform Transform;
+		Transform.Translation = Piece.Velocity * DropTime + FVector2D(0.0f, 0.5f * 2600.0f * DropTime * DropTime);
+		Transform.Angle = Piece.Spin * DropTime;
+		Piece.Image->SetRenderTransform(Transform);
+		Piece.Image->SetRenderOpacity(1.0f - FMath::Clamp(DropTime / 0.6f, 0.0f, 1.0f));
+	}
+
+	// fallen off the screen: gone
+	if (DropTime > 0.7f)
+	{
+		for (UImage* Image : DroppedImages)
+		{
+			Image->RemoveFromParent();
+		}
+
+		Dropped.Reset();
+		DroppedImages.Reset();
+	}
+}
+
 int32 UUpgradeScreen::SlotUnderMouse() const
 {
 	if (!FSlateApplication::IsInitialized())
@@ -128,6 +249,16 @@ int32 UUpgradeScreen::SlotUnderMouse() const
 
 FReply UUpgradeScreen::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
+	if (PickedSlot == INDEX_NONE && IsRerollUnderMouse())
+	{
+		if (Player.IsValid())
+		{
+			Player->RerollOffer();
+		}
+
+		return FReply::Handled();
+	}
+
 	const int32 Window = SlotUnderMouse();
 
 	if (Window != INDEX_NONE && PickedSlot == INDEX_NONE)
@@ -247,7 +378,10 @@ void UUpgradeScreen::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 
 	// the game is paused but widgets still tick in real time
 	OpenTime += InDeltaTime;
+	WindowsTime += InDeltaTime;
 	const float Appear = FMath::InterpEaseOut(0.0f, 1.0f, FMath::Clamp(OpenTime / 0.25f, 0.0f, 1.0f), 2.0f);
+
+	UpdateDropped(InDeltaTime);
 
 	if (PickedSlot == INDEX_NONE)
 	{
@@ -262,13 +396,24 @@ void UUpgradeScreen::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 			CardInstances[Window]->SetScalarParameterValue(TEXT("Glow"), Glow[Window]);
 
 			// drop in from slightly above, one after the other
-			const float Own = FMath::Clamp((OpenTime - Window * 0.06f) / 0.3f, 0.0f, 1.0f);
+			const float Own = FMath::Clamp((WindowsTime - Window * 0.06f) / 0.3f, 0.0f, 1.0f);
 			const float Drop = FMath::InterpEaseOut(1.0f, 0.0f, Own, 3.0f);
 
 			FWidgetTransform Transform;
 			Transform.Scale = FVector2D(1.0f + 0.06f * Glow[Window]);
 			Transform.Translation = FVector2D(0.0f, -14.0f * Glow[Window] - 60.0f * Drop);
 			PoseWindow(Window, Transform, Own);
+		}
+
+		// the Reroll plaque lights up and grows a little under the mouse, like the windows
+		if (RerollButton)
+		{
+			RerollGlow = FMath::FInterpTo(RerollGlow, IsRerollUnderMouse() ? 1.0f : 0.0f, InDeltaTime, 14.0f);
+
+			const float Light = 0.8f + 0.4f * RerollGlow;
+			RerollButton->SetColorAndOpacity(FLinearColor(Light, Light, Light, 1.0f));
+			RerollButton->SetRenderTransform(FWidgetTransform(FVector2D::ZeroVector, FVector2D(1.0f + 0.06f * RerollGlow), FVector2D::ZeroVector, 0.0f));
+			RerollButton->SetRenderOpacity(Appear);
 		}
 
 		return;
@@ -297,6 +442,11 @@ void UUpgradeScreen::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	}
 
 	Veil->SetRenderOpacity(1.0f - FMath::SmoothStep(0.3f, 1.0f, Gone));
+
+	if (RerollButton)
+	{
+		RerollButton->SetRenderOpacity(1.0f - FMath::Clamp(BrokenTime / 0.3f, 0.0f, 1.0f));
+	}
 
 	// the shards fly and fall
 	for (const FGlassShard& Shard : Shards)

@@ -8,6 +8,7 @@
 
 class UMaterialInterface;
 class UNiagaraSystem;
+class USoundBase;
 
 /**
  *  Double barrel shotgun: two shells, hitscan pellets.
@@ -101,6 +102,44 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Impact", meta = (ClampMin = 0))
 	int32 MaxImpactEffects = 12;
 
+	/** Ricochet: a pellet that hits a wall bounces off it this many times. 0 = it stops in the wall */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 0, ClampMax = 4))
+	int32 Ricochets = 0;
+
+	/** Each bounce keeps this share of the pellet's damage */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0, ClampMax = 1))
+	float RicochetDamage = 0.75f;
+
+	/** A bounced pellet can come back at you: each one that does pushes you along its way */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float RicochetSelfPush = 180.0f;
+
+	/** Explosive shot: every pellet bursts where it lands, this big. 0 = no bursts */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 0, Units = "cm"))
+	float BlastRadius = 0.0f;
+
+	/** Damage of one pellet's burst in its middle, less toward the edge */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0))
+	float BlastDamage = 6.0f;
+
+	/** Bursts close to you throw you away from them, this hard at point blank */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float BlastSelfPush = 900.0f;
+
+	/** How far bursts reach you, in blast radii: you feel them further than the enemies do */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 1))
+	float BlastSelfReach = 3.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades")
+	TObjectPtr<UNiagaraSystem> BlastEffect;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades")
+	TObjectPtr<USoundBase> BlastSound;
+
+	/** Bursts of one shot closer than this to each other become one bigger burst: fewer effects, same damage */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0, Units = "cm"))
+	float BlastMergeDistance = 120.0f;
+
 	/** Draw every pellet for a second */
 	UPROPERTY(EditAnywhere, Category="Shotgun|Debug")
 	bool bDrawPellets = false;
@@ -179,6 +218,16 @@ public:
 	UFUNCTION(BlueprintPure, Category="Shotgun|Upgrades")
 	int32 GetMaxBarrels() const { return MaxBarrels; }
 
+	/** Ricochet upgrade: how many times a pellet bounces off walls */
+	void SetRicochets(int32 Count) { Ricochets = FMath::Clamp(Count, 0, 4); }
+
+	int32 GetRicochets() const { return Ricochets; }
+
+	/** Explosive shot upgrade: size of the burst where each pellet lands, 0 turns it off */
+	void SetBlastRadius(float Radius) { BlastRadius = FMath::Max(Radius, 0.0f); }
+
+	float GetBlastRadius() const { return BlastRadius; }
+
 	/** True when both barrels are loaded */
 	UFUNCTION(BlueprintPure, Category="Shotgun")
 	bool IsFull() const { return CurrentBullets >= MagazineSize; }
@@ -204,6 +253,9 @@ protected:
 
 	/** Hole and sparks where one pellet hit. bWithEffect = false leaves only the hole */
 	void SpawnImpact(const FHitResult& Hit, bool bWithEffect);
+
+	/** Explosive shot: bursts at the points where the pellets landed, close ones merged. Returns the push they give the shooter */
+	FVector Blast(const TArray<FVector>& Points, AController* Controller);
 
 	/** Template fire path (left mouse through FireAction). One click = one barrel */
 	virtual void Fire() override;

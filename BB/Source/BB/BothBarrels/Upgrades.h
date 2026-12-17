@@ -16,7 +16,10 @@ enum class EUpgradeKind : uint8
 	QuickHands,
 	BloodLoads,
 	Gecko,
-	BatWings
+	BatWings,
+	Ricochet,
+	ExplosiveShot,
+	LizardTail
 };
 
 /** One stained-glass window in the level-up offer */

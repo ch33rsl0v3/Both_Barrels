@@ -178,6 +178,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Level", meta = (ClampMin = 0, Units = "s"))
 	float OfferDelay = 0.6f;
 
+	/** Explosive Shot: the burst size it starts with, and how much each next level adds */
+	UPROPERTY(EditAnywhere, Category="Level|Upgrades", meta = (ClampMin = 0, Units = "cm"))
+	float ExplosiveShotRadius = 140.0f;
+
+	UPROPERTY(EditAnywhere, Category="Level|Upgrades", meta = (ClampMin = 0, Units = "cm"))
+	float ExplosiveShotGrowth = 60.0f;
+
 	/** Everything that can be offered */
 	UPROPERTY(EditAnywhere, Category="Level")
 	TArray<FUpgradeCard> UpgradePool;
@@ -192,6 +199,19 @@ protected:
 	/** Medallions pinned to a window that upgrades something you already have: II, III, IV... in this order */
 	UPROPERTY(EditAnywhere, Category="Level|Windows")
 	TArray<TObjectPtr<UTexture2D>> RankPictures;
+
+	/** Lizard Tail's button under the windows, one picture per rerolls left: Reroll (1), Reroll (2)... */
+	UPROPERTY(EditAnywhere, Category="Level|Windows")
+	TArray<TObjectPtr<UTexture2D>> RerollPictures;
+
+	/** Rerolls every choice screen starts with: Lizard Tail gives one per level */
+	int32 RerollsPerChoice = 0;
+
+	int32 RerollsLeft = 0;
+
+	/** The cards in the windows now, and every card shown on this level so far */
+	TArray<int32> CurrentOffer;
+	TArray<int32> ShownThisChoice;
 
 	/** The thermometer: UI material with Fill, Lag, Wave, Phase, Level, Glow */
 	UPROPERTY(EditAnywhere, Category="Level|Thermometer")
@@ -353,9 +373,16 @@ public:
 	/** The glass has flown: the screen goes, the game goes on */
 	void FinishChoice();
 
+	/** Lizard Tail: the Reroll button was clicked, the windows drop off and new ones grow in their place */
+	void RerollOffer();
+
 	/** Console: Pick 1 (clicks the middle window of the choice screen) */
 	UFUNCTION(Exec)
 	void Pick(int32 Window);
+
+	/** Console: Reroll (clicks the Reroll button of the choice screen, if Lizard Tail gave one) */
+	UFUNCTION(Exec)
+	void Reroll();
 
 	/** Console: Bleed 5 (adds blood, to test the level up) */
 	UFUNCTION(Exec)
@@ -393,6 +420,15 @@ protected:
 
 	/** The thermometer is full: stop the game, show three windows to click */
 	void OfferUpgrades();
+
+	/** Picks the cards for the three windows, leaving out the ones in Skip */
+	TArray<int32> BuildOffer(const TArray<int32>& Skip) const;
+
+	/** The pictures and level medallions of these cards */
+	void GetWindowArt(const TArray<int32>& Offer, TArray<UTexture2D*>& OutPictures, TArray<UTexture2D*>& OutRanks) const;
+
+	/** The Reroll button picture for this many rerolls left, null when none are left */
+	UTexture2D* GetRerollPicture(int32 Count) const { return RerollPictures.IsValidIndex(Count - 1) ? RerollPictures[Count - 1].Get() : nullptr; }
 
 	/** Does what the card says */
 	void ApplyUpgrade(const FUpgradeCard& Card);

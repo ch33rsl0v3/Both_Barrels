@@ -95,52 +95,100 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 	// pellets per character: we push each character once, with all its pellets together
 	TMap<TWeakObjectPtr<ACharacter>, int32> PelletsPerCharacter;
 
+	// a bounced pellet can come back and hit us, so after a bounce we stop ignoring the owner
+	FCollisionQueryParams BouncedParams(SCENE_QUERY_STAT(ShotgunPellet));
+	BouncedParams.AddIgnoredActor(this);
+
+	// explosive shot: every place a pellet landed, and the push our own pellets and bursts give us
+	TArray<FVector> BlastPoints;
+	FVector SelfPush = FVector::ZeroVector;
+
 	for (int32 Pellet = 0; Pellet < Fired * PelletsPerBarrel; ++Pellet)
 	{
-		const FVector Direction = FMath::VRandCone(AimDirection, ConeHalfAngle);
-		const FVector End = ViewLocation + Direction * Range;
+		FVector Start = ViewLocation;
+		FVector Direction = FMath::VRandCone(AimDirection, ConeHalfAngle);
+		float RangeLeft = Range;
+		float Damage = DamagePerPellet;
 
-		FHitResult Hit;
-
-		if (!World->LineTraceSingleByObjectType(Hit, ViewLocation, End, ObjectTypes, QueryParams))
+		// one pellet: a straight line, and with ricochet a few more after each wall it bounces off
+		for (int32 Bounce = 0; Bounce <= Ricochets; ++Bounce)
 		{
-			PelletEnds.Add(End);
+			const FVector End = Start + Direction * RangeLeft;
+
+			FHitResult Hit;
+
+			if (!World->LineTraceSingleByObjectType(Hit, Start, End, ObjectTypes, Bounce == 0 ? QueryParams : BouncedParams))
+			{
+				PelletEnds.Add(End);
+
+				if (bDrawPellets)
+				{
+					DrawDebugLine(World, Start, End, FColor::Silver, false, 1.0f);
+				}
+
+				break;
+			}
 
 			if (bDrawPellets)
 			{
-				DrawDebugLine(World, ViewLocation, End, FColor::Silver, false, 1.0f);
+				DrawDebugLine(World, Start, Hit.ImpactPoint, Bounce == 0 ? FColor::Orange : FColor::Cyan, false, 1.0f);
 			}
 
-			continue;
+			AActor* HitActor = Hit.GetActor();
+
+			// our own pellet came back: it doesn't hurt, it shoves
+			if (HitActor && HitActor == GetOwner())
+			{
+				SelfPush += Direction * RicochetSelfPush;
+				break;
+			}
+
+			Hits.Add(Hit);
+			PelletEnds.Add(Hit.ImpactPoint);
+
+			SpawnImpact(Hit, Hits.Num() <= MaxImpactEffects);
+
+			if (BlastRadius > 0.0f)
+			{
+				BlastPoints.Add(Hit.ImpactPoint + Hit.ImpactNormal * 20.0f);
+			}
+
+			if (HitActor)
+			{
+				UGameplayStatics::ApplyPointDamage(HitActor, Damage, Direction, Hit, Controller, this, nullptr);
+
+				if (ACharacter* HitCharacter = Cast<ACharacter>(HitActor))
+				{
+					PelletsPerCharacter.FindOrAdd(HitCharacter)++;
+				}
+				else if (UPrimitiveComponent* HitComponent = Hit.GetComponent(); HitComponent && HitComponent->IsSimulatingPhysics())
+				{
+					HitComponent->AddImpulseAtLocation(Direction * PhysicsImpulsePerPellet, Hit.ImpactPoint);
+				}
+			}
+
+			// only walls and floors bounce: a pellet stays in flesh and in anything that moves
+			const UPrimitiveComponent* Surface = Hit.GetComponent();
+
+			if (!Surface || Surface->GetCollisionObjectType() != ECC_WorldStatic || Surface->ComponentHasTag(TEXT("Flesh")))
+			{
+				break;
+			}
+
+			// mirror off the wall and fly on with what is left of the range, a bit weaker
+			Direction = Direction.MirrorByVector(Hit.ImpactNormal);
+			Start = Hit.ImpactPoint + Hit.ImpactNormal * 2.0f;
+			RangeLeft -= Hit.Distance;
+			Damage *= RicochetDamage;
 		}
+	}
 
-		if (bDrawPellets)
-		{
-			DrawDebugLine(World, ViewLocation, Hit.ImpactPoint, FColor::Orange, false, 1.0f);
-		}
+	SelfPush += Blast(BlastPoints, Controller);
 
-		Hits.Add(Hit);
-		PelletEnds.Add(Hit.ImpactPoint);
-
-		SpawnImpact(Hit, Hits.Num() <= MaxImpactEffects);
-
-		AActor* HitActor = Hit.GetActor();
-
-		if (!HitActor)
-		{
-			continue;
-		}
-
-		UGameplayStatics::ApplyPointDamage(HitActor, DamagePerPellet, Direction, Hit, Controller, this, nullptr);
-
-		if (ACharacter* HitCharacter = Cast<ACharacter>(HitActor))
-		{
-			PelletsPerCharacter.FindOrAdd(HitCharacter)++;
-		}
-		else if (UPrimitiveComponent* HitComponent = Hit.GetComponent(); HitComponent && HitComponent->IsSimulatingPhysics())
-		{
-			HitComponent->AddImpulseAtLocation(Direction * PhysicsImpulsePerPellet, Hit.ImpactPoint);
-		}
+	// our own bursts and pellets throw us: on top of the recoil, in their own direction
+	if (ACharacter* Shooter = Cast<ACharacter>(GetOwner()); Shooter && !SelfPush.IsNearlyZero())
+	{
+		Shooter->LaunchCharacter(SelfPush, false, false);
 	}
 
 	// knock hit characters away from us
@@ -216,6 +264,76 @@ void ADoubleBarrelShotgun::SpawnImpact(const FHitResult& Hit, bool bWithEffect)
 		// The material uses that opacity to shrink the hole from the edge
 		Hole->SetFadeOut(BulletHoleLife, BulletHoleFade, false);
 	}
+}
+
+FVector ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* Controller)
+{
+	FVector Push = FVector::ZeroVector;
+
+	if (Points.Num() == 0 || BlastRadius <= 0.0f)
+	{
+		return Push;
+	}
+
+	// close bursts merge into one: a whole shot into one wall is one big bang, not forty small ones
+	struct FBurst
+	{
+		FVector Center;
+		int32 Count;
+	};
+
+	TArray<FBurst> Bursts;
+
+	for (const FVector& Point : Points)
+	{
+		FBurst* Near = Bursts.FindByPredicate([&](const FBurst& Burst) { return FVector::Dist(Burst.Center, Point) < BlastMergeDistance; });
+
+		if (Near)
+		{
+			Near->Center = (Near->Center * Near->Count + Point) / (Near->Count + 1);
+			++Near->Count;
+		}
+		else
+		{
+			Bursts.Add({ Point, 1 });
+		}
+	}
+
+	const AActor* Shooter = GetOwner();
+	const float SelfReach = BlastRadius * BlastSelfReach;
+
+	for (const FBurst& Burst : Bursts)
+	{
+		// a merged burst hurts as much as its pellets would apart, and reaches a little further
+		const float Radius = BlastRadius * FMath::Pow(Burst.Count, 0.25f);
+
+		UGameplayStatics::ApplyRadialDamage(this, BlastDamage * Burst.Count, Burst.Center, Radius, nullptr, { this, GetOwner() }, this, Controller, false, ECC_Visibility);
+
+		if (BlastEffect)
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, BlastEffect, Burst.Center, FRotator::ZeroRotator, FVector(Radius / 100.0f));
+		}
+
+		// it throws us too: hard up close, nothing at the edge of the reach. Big bursts a bit harder
+		if (Shooter)
+		{
+			const FVector Away = Shooter->GetActorLocation() - Burst.Center;
+			const float Distance = Away.Size();
+
+			if (Distance < SelfReach)
+			{
+				Push += Away.GetSafeNormal() * BlastSelfPush * (1.0f - Distance / SelfReach) * FMath::Min(FMath::Sqrt(static_cast<float>(Burst.Count)), 2.0f);
+			}
+		}
+	}
+
+	// one bang per shot is enough for the ear
+	if (BlastSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, BlastSound, Bursts[0].Center, FMath::Min(0.5f + 0.1f * Bursts.Num(), 1.2f), FMath::FRandRange(0.9f, 1.1f));
+	}
+
+	return Push;
 }
 
 void ADoubleBarrelShotgun::StartReload()
