@@ -3,10 +3,12 @@
 #include "CubeEnemy.h"
 #include "BloodSubsystem.h"
 #include "CubeChunk.h"
+#include "BlastBalls.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/Controller.h"
 #include "Kismet/GameplayStatics.h"
 #include "NiagaraFunctionLibrary.h"
 #include "TimerManager.h"
@@ -42,6 +44,22 @@ ACubeEnemy::ACubeEnemy()
 	}
 
 	ChunkClass = ACubeChunk::StaticClass();
+
+	// flames: small fireballs that lick upward, one after another
+	Flames = CreateDefaultSubobject<UBlastBalls>(TEXT("Flames"));
+	Flames->SetupAttachment(Body);
+	Flames->RiseSpeed = 170.0f;
+	Flames->MaxDelay = 0.0f;
+	Flames->GrowTime = 0.06f;
+	Flames->Life = 0.35f;
+
+	// the ice block: a plain cube around the skull, shown only while frozen
+	IceBlock = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("IceBlock"));
+	IceBlock->SetupAttachment(Body);
+	IceBlock->SetStaticMesh(Cube.Object);
+	IceBlock->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	IceBlock->SetGenerateOverlapEvents(false);
+	IceBlock->SetVisibility(false);
 }
 
 void ACubeEnemy::OnConstruction(const FTransform& Transform)
@@ -77,6 +95,19 @@ void ACubeEnemy::BeginPlay()
 	WingRight->SetCustomDepthStencilValue(EnemyStencil);
 	WingLeft->SetRenderCustomDepth(true);
 	WingLeft->SetCustomDepthStencilValue(EnemyStencil);
+
+	if (FlameMaterial)
+	{
+		Flames->SetMaterial(0, FlameMaterial);
+	}
+
+	if (IceMaterial)
+	{
+		IceBlock->SetMaterial(0, IceMaterial);
+	}
+
+	IceBlock->SetRenderCustomDepth(true);
+	IceBlock->SetCustomDepthStencilValue(IceStencil);
 	WingPhase = FMath::FRand();
 
 	NoiseSeed = FVector(FMath::FRandRange(0.0f, 1000.0f), FMath::FRandRange(0.0f, 1000.0f), FMath::FRandRange(0.0f, 1000.0f));
@@ -102,9 +133,40 @@ void ACubeEnemy::Tick(float DeltaSeconds)
 	const float Pop = Age < 0.35f ? FMath::InterpEaseOut(0.01f, 1.0f, Age / 0.35f, 3.0f) * (1.0f + 0.15f * FMath::Sin(Age / 0.35f * PI)) : 1.0f;
 	SetActorScale3D(FVector(Size / 100.0f * Pop));
 
-	Fly(DeltaSeconds);
-	MoveJaw(DeltaSeconds);
-	FlapWings(DeltaSeconds);
+	if (FreezeLeft > 0.0f)
+	{
+		// in the ice: it falls like a stone until the ice breaks
+		FreezeLeft -= DeltaSeconds;
+		Fall(DeltaSeconds);
+
+		if (FreezeLeft <= 0.0f)
+		{
+			FreezeLeft = 0.0f;
+			SetFrozenLook(false);
+
+			if (ThawSound)
+			{
+				UGameplayStatics::PlaySoundAtLocation(this, ThawSound, GetActorLocation(), 0.7f, FMath::FRandRange(1.2f, 1.4f));
+			}
+
+			// back in the air with a flap
+			Velocity = FVector(0.0f, 0.0f, FlySpeed);
+		}
+	}
+	else
+	{
+		Fly(DeltaSeconds);
+		MoveJaw(DeltaSeconds);
+		FlapWings(DeltaSeconds);
+	}
+
+	Burn(DeltaSeconds);
+
+	// the fire may have killed it
+	if (bDead)
+	{
+		return;
+	}
 
 	// the hit flash fades fast, the material reads it as custom primitive data 1
 	if (Flash > 0.0f)
@@ -191,6 +253,132 @@ void ACubeEnemy::Fly(float DeltaSeconds)
 	}
 }
 
+void ACubeEnemy::Ignite(float DamagePerSecond, float Duration, AController* By)
+{
+	if (bDead || FreezeLeft > 0.0f || DamagePerSecond <= 0.0f)
+	{
+		return;
+	}
+
+	if (BurnLeft <= 0.0f && IgniteSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, IgniteSound, GetActorLocation(), 0.8f, FMath::FRandRange(0.9f, 1.1f));
+	}
+
+	BurnLeft = FMath::Max(BurnLeft, Duration);
+	BurnDamage = FMath::Max(BurnDamage, DamagePerSecond);
+	BurnedBy = By;
+}
+
+void ACubeEnemy::Freeze(float Duration)
+{
+	if (bDead || Duration <= 0.0f)
+	{
+		return;
+	}
+
+	// the ice puts the fire out
+	BurnLeft = 0.0f;
+	BurnDamage = 0.0f;
+
+	if (FreezeLeft <= 0.0f)
+	{
+		SetFrozenLook(true);
+
+		if (FreezeSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, FreezeSound, GetActorLocation(), 0.9f, FMath::FRandRange(0.9f, 1.1f));
+		}
+
+		// it keeps a little of its swing, then gravity takes over
+		Velocity *= 0.3f;
+		Spin = FRotator(FMath::FRandRange(-60.0f, 60.0f), FMath::FRandRange(-60.0f, 60.0f), FMath::FRandRange(-60.0f, 60.0f));
+	}
+
+	FreezeLeft = FMath::Max(FreezeLeft, Duration);
+}
+
+void ACubeEnemy::Fall(float DeltaSeconds)
+{
+	Velocity.Z -= FrozenGravity * DeltaSeconds;
+	Velocity.X *= FMath::Max(0.0f, 1.0f - DeltaSeconds);
+	Velocity.Y *= FMath::Max(0.0f, 1.0f - DeltaSeconds);
+
+	FHitResult Hit;
+	AddActorWorldOffset(Velocity * DeltaSeconds, true, &Hit);
+
+	// ice doesn't bounce much: a thud, a small hop, then it lies there
+	if (Hit.bBlockingHit)
+	{
+		Velocity = Velocity.MirrorByVector(Hit.ImpactNormal) * 0.25f;
+		Spin *= 0.5f;
+
+		if (Hit.ImpactNormal.Z > 0.7f && Velocity.Size() < 80.0f)
+		{
+			Velocity = FVector::ZeroVector;
+		}
+	}
+
+	AddActorLocalRotation(Spin * DeltaSeconds);
+	Spin = FMath::RInterpTo(Spin, FRotator::ZeroRotator, DeltaSeconds, 1.5f);
+}
+
+void ACubeEnemy::Burn(float DeltaSeconds)
+{
+	if (BurnLeft <= 0.0f)
+	{
+		return;
+	}
+
+	BurnLeft -= DeltaSeconds;
+
+	// a new flame somewhere on the skull every few hundredths of a second
+	FlameClock -= DeltaSeconds;
+
+	if (FlameClock <= 0.0f)
+	{
+		FlameClock = 0.045f;
+		const FVector Where = GetActorLocation() + FMath::VRand() * Size * FMath::FRandRange(0.1f, 0.4f);
+		Flames->Pop(Where, Size * FMath::FRandRange(0.15f, 0.28f));
+	}
+
+	// the damage comes in small bites, twice a second
+	BurnClock += DeltaSeconds;
+
+	if (BurnClock >= 0.5f)
+	{
+		BurnClock -= 0.5f;
+		AController* By = BurnedBy.Get();
+		UGameplayStatics::ApplyDamage(this, BurnDamage * 0.5f, By, By ? By->GetPawn() : nullptr, nullptr);
+	}
+
+	if (BurnLeft <= 0.0f)
+	{
+		BurnDamage = 0.0f;
+	}
+}
+
+void ACubeEnemy::SetFrozenLook(bool bFrozen)
+{
+	const int32 Stencil = bFrozen ? IceStencil : EnemyStencil;
+
+	for (UStaticMeshComponent* Part : { Body.Get(), Jaw.Get(), WingRight.Get(), WingLeft.Get() })
+	{
+		Part->SetCustomDepthStencilValue(Stencil);
+	}
+
+	// the block fits around the skull's own mesh, a bit bigger, a bit crooked
+	if (bFrozen && Body->GetStaticMesh())
+	{
+		const FBoxSphereBounds Bounds = Body->GetStaticMesh()->GetBounds();
+		IceBlock->SetRelativeLocation(Bounds.Origin);
+		IceBlock->SetRelativeScale3D(Bounds.BoxExtent * 2.0f / 100.0f * 1.15f);
+		IceBlock->SetRelativeRotation(FRotator(FMath::FRandRange(-8.0f, 8.0f), FMath::FRandRange(-8.0f, 8.0f), FMath::FRandRange(-8.0f, 8.0f)));
+	}
+
+	IceBlock->SetVisibility(bFrozen);
+}
+
 void ACubeEnemy::MoveJaw(float DeltaSeconds)
 {
 	if (!Jaw->GetStaticMesh())
@@ -236,6 +424,12 @@ float ACubeEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent
 	if (bDead)
 	{
 		return 0.0f;
+	}
+
+	// ice is armour
+	if (FreezeLeft > 0.0f)
+	{
+		DamageAmount *= FrozenDamageScale;
 	}
 
 	const float Damage = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);

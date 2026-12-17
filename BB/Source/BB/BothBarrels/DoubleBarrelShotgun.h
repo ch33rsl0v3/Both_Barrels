@@ -139,6 +139,22 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades")
 	TObjectPtr<USoundBase> BlastSound;
 
+	/** Dragon's breath: a skull the shot hits burns, this much damage a second. 0 = no fire */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 0))
+	float BurnDamage = 0.0f;
+
+	/** How long a skull burns */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0, Units = "s"))
+	float BurnTime = 3.0f;
+
+	/** Frost shells: the chance a skull the shot hits freezes. 0 = no ice */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 0, ClampMax = 1))
+	float FreezeChance = 0.0f;
+
+	/** How long it stays in the ice */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 0, Units = "s"))
+	float FreezeTime = 2.5f;
+
 	/** Every pellet that lands pops a fireball this big, as a share of the blast radius */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0))
 	float BlastBallSize = 0.45f;
@@ -273,6 +289,21 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Shotgun|Upgrades")
 	int32 GetChainJumps() const { return ChainJumps; }
+
+	UFUNCTION(BlueprintCallable, Category="Shotgun|Upgrades")
+	void SetBurnDamage(float Damage) { BurnDamage = FMath::Max(Damage, 0.0f); }
+
+	UFUNCTION(BlueprintPure, Category="Shotgun|Upgrades")
+	float GetBurnDamage() const { return BurnDamage; }
+
+	UFUNCTION(BlueprintCallable, Category="Shotgun|Upgrades")
+	void SetFreeze(float Chance, float Seconds) { FreezeChance = FMath::Clamp(Chance, 0.0f, 1.0f); FreezeTime = FMath::Max(Seconds, 0.0f); }
+
+	UFUNCTION(BlueprintPure, Category="Shotgun|Upgrades")
+	float GetFreezeChance() const { return FreezeChance; }
+
+	UFUNCTION(BlueprintPure, Category="Shotgun|Upgrades")
+	float GetFreezeTime() const { return FreezeTime; }
 
 	UFUNCTION(BlueprintCallable, Category="Shotgun")
 	void SetDamagePerPellet(float Damage) { DamagePerPellet = FMath::Max(Damage, 0.0f); }

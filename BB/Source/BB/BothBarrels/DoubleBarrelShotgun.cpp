@@ -211,6 +211,31 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 
 	SelfPush += Blast(BlastPoints, Controller);
 
+	// fire and ice: once per skull per shot, however many pellets it took
+	if (BurnDamage > 0.0f || FreezeChance > 0.0f)
+	{
+		TSet<ACubeEnemy*> Touched;
+
+		for (const FHitResult& Hit : Hits)
+		{
+			if (ACubeEnemy* Enemy = Cast<ACubeEnemy>(Hit.GetActor()); Enemy && !Enemy->IsDead())
+			{
+				Touched.Add(Enemy);
+			}
+		}
+
+		for (ACubeEnemy* Enemy : Touched)
+		{
+			// ice first: a frozen skull won't catch fire
+			if (FreezeChance > 0.0f && FMath::FRand() < FreezeChance)
+			{
+				Enemy->Freeze(FreezeTime);
+			}
+
+			Enemy->Ignite(BurnDamage, BurnTime, Controller);
+		}
+	}
+
 	if (ChainJumps > 0)
 	{
 		TArray<AActor*> Struck;

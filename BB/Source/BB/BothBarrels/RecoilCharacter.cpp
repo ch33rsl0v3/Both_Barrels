@@ -802,6 +802,24 @@ void ARecoilCharacter::ApplyUpgrade(const FUpgradeCard& Card)
 		}
 		break;
 
+	case EUpgradeKind::DragonsBreath:
+		// the skulls you hit burn; each level burns hotter. Fire shells carry fewer pellets
+		if (Shotgun)
+		{
+			Shotgun->SetBurnDamage(Shotgun->GetBurnDamage() > 0.0f ? Shotgun->GetBurnDamage() + 4.0f : 6.0f);
+			Shotgun->SetPelletsPerBarrel(Shotgun->GetPelletsPerBarrel() - 2);
+		}
+		break;
+
+	case EUpgradeKind::FrostShells:
+		// a hit skull may freeze and drop; each level freezes more often and for longer. Ice is armour
+		if (Shotgun)
+		{
+			const bool bHad = Shotgun->GetFreezeChance() > 0.0f;
+			Shotgun->SetFreeze(bHad ? Shotgun->GetFreezeChance() + 0.15f : 0.3f, bHad ? Shotgun->GetFreezeTime() + 0.75f : 2.5f);
+		}
+		break;
+
 	case EUpgradeKind::ExplosiveShot:
 		// pellets burst where they land, bigger every level; bursts close by throw you too
 		if (Shotgun)

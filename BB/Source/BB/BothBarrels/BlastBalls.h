@@ -39,6 +39,10 @@ public:
 	UPROPERTY(EditAnywhere, Category="Blast", meta = (ClampMin = 0, Units = "s"))
 	float MaxDelay = 0.07f;
 
+	/** Balls float up this fast while they live: 0 for bursts, more for flames licking upward */
+	UPROPERTY(EditAnywhere, Category="Blast", meta = (Units = "CentimetersPerSecond"))
+	float RiseSpeed = 0.0f;
+
 	/** The style filter paints pixels with this stencil as fire */
 	UPROPERTY(EditAnywhere, Category="Blast")
 	int32 BlastStencil = 7;

@@ -22,7 +22,9 @@ enum class EUpgradeKind : uint8
 	LizardTail,
 	ChainLightning,
 	Buckshot,
-	LeadShot
+	LeadShot,
+	DragonsBreath,
+	FrostShells
 };
 
 /** One stained-glass window in the level-up offer */

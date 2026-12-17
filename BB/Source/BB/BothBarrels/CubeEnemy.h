@@ -12,6 +12,7 @@ class UStaticMeshComponent;
 class UMaterialInterface;
 class UNiagaraSystem;
 class USoundBase;
+class UBlastBalls;
 
 /**
  *  Test enemy: a flying cube. It flits around the player at random, bleeds where pellets hit
@@ -35,6 +36,14 @@ class BB_API ACubeEnemy : public APawn
 
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UStaticMeshComponent> WingLeft;
+
+	/** Flames running over it while it burns */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UBlastBalls> Flames;
+
+	/** The ice block it sits in while frozen */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> IceBlock;
 
 protected:
 
@@ -210,6 +219,35 @@ protected:
 	TArray<TObjectPtr<USoundBase>> ChunkSounds;
 
 	/** The world freezes for a moment on a kill */
+	/** Fire and ice: the flames' material (the style filter colours it by stencil) */
+	UPROPERTY(EditAnywhere, Category="Status")
+	TObjectPtr<UMaterialInterface> FlameMaterial;
+
+	/** The ice block's material */
+	UPROPERTY(EditAnywhere, Category="Status")
+	TObjectPtr<UMaterialInterface> IceMaterial;
+
+	UPROPERTY(EditAnywhere, Category="Status")
+	TObjectPtr<USoundBase> IgniteSound;
+
+	UPROPERTY(EditAnywhere, Category="Status")
+	TObjectPtr<USoundBase> FreezeSound;
+
+	UPROPERTY(EditAnywhere, Category="Status")
+	TObjectPtr<USoundBase> ThawSound;
+
+	/** Ice is armour: a frozen skull takes this share of the damage */
+	UPROPERTY(EditAnywhere, Category="Status", meta = (ClampMin = 0, ClampMax = 1))
+	float FrozenDamageScale = 0.5f;
+
+	/** A frozen skull can't fly: it drops this fast */
+	UPROPERTY(EditAnywhere, Category="Status", meta = (ClampMin = 0, Units = "CentimetersPerSecondSquared"))
+	float FrozenGravity = 1800.0f;
+
+	/** The style filter paints pixels with this stencil as ice */
+	UPROPERTY(EditAnywhere, Category="Status")
+	int32 IceStencil = 8;
+
 	UPROPERTY(EditAnywhere, Category="Feel", meta = (ClampMin = 0, Units = "Seconds"))
 	float HitStopTime = 0.07f;
 
@@ -248,6 +286,16 @@ protected:
 	/** Frame of the last spray and sound, so a shotgun blast makes one, not ten */
 	uint64 LastHitFrame = 0;
 
+	/** Burning: seconds left, damage a second, who lit it, and the clocks for damage and new flames */
+	float BurnLeft = 0.0f;
+	float BurnDamage = 0.0f;
+	float BurnClock = 0.0f;
+	float FlameClock = 0.0f;
+	TWeakObjectPtr<AController> BurnedBy;
+
+	/** Frozen: seconds left */
+	float FreezeLeft = 0.0f;
+
 public:
 
 	ACubeEnemy();
@@ -259,6 +307,16 @@ public:
 	UFUNCTION(BlueprintPure, Category="Cube")
 	bool IsDead() const { return bDead; }
 
+	/** Sets it on fire: DamagePerSecond for Duration seconds. A new fire only makes the old one longer or hotter. Ice won't burn */
+	void Ignite(float DamagePerSecond, float Duration, AController* By);
+
+	/** Freezes it into an ice block for Duration seconds: it stops flying and falls. Puts out a fire */
+	void Freeze(float Duration);
+
+	bool IsFrozen() const { return FreezeLeft > 0.0f; }
+
+	bool IsBurning() const { return BurnLeft > 0.0f; }
+
 protected:
 
 	/** Puts the wings on, so they show in the editor too */
@@ -268,6 +326,15 @@ protected:
 
 	/** Random flight around the player */
 	void Fly(float DeltaSeconds);
+
+	/** Frozen: no wings, just gravity and a heavy bounce */
+	void Fall(float DeltaSeconds);
+
+	/** Burning: flames and damage over time */
+	void Burn(float DeltaSeconds);
+
+	/** Ice block on or off, and the stencil that paints it as ice or as an enemy */
+	void SetFrozenLook(bool bFrozen);
 
 	/** One pellet went in */
 	void Bleed(const FHitResult& Hit, const FVector& ShotDirection);

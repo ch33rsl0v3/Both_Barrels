@@ -90,7 +90,7 @@ void UBlastBalls::TickComponent(float DeltaTime, ELevelTick TickType, FActorComp
 			Size = 1.1f * (1.0f - T * T);
 		}
 
-		Shown.Add(FTransform(Ball.Spin, Ball.Center, FVector(Ball.Radius * Size / 50.0f)));
+		Shown.Add(FTransform(Ball.Spin, Ball.Center + FVector(0.0f, 0.0f, RiseSpeed * Ball.Age), FVector(Ball.Radius * Size / 50.0f)));
 	}
 
 	if (Shown.Num() > 0)
