@@ -160,30 +160,6 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> Music;
 
-	/** Test enemies kept alive around the player (console: Cubes 8) */
-	UPROPERTY(EditAnywhere, Category="Test")
-	TSubclassOf<AActor> TestEnemyClass;
-
-	/** How many test enemies to keep around. 0 = none */
-	UPROPERTY(EditAnywhere, Category="Test", meta = (ClampMin = 0))
-	int32 TestEnemyCount = 0;
-
-	/** A rare, nastier enemy that sometimes comes instead of the usual one */
-	UPROPERTY(EditAnywhere, Category="Test")
-	TSubclassOf<AActor> RareEnemyClass;
-
-	/** Chance that a new test enemy is the rare one */
-	UPROPERTY(EditAnywhere, Category="Test", meta = (ClampMin = 0, ClampMax = 1))
-	float RareEnemyChance = 0.1f;
-
-	/** Never more rare enemies than this at once */
-	UPROPERTY(EditAnywhere, Category="Test", meta = (ClampMin = 0))
-	int32 MaxRareEnemies = 1;
-
-	TArray<TWeakObjectPtr<AActor>> TestEnemies;
-
-	FTimerHandle TestEnemyTimer;
-
 	// ---------- blood level: kills fill the thermometer, a full one offers three windows ----------
 
 	/** Blood the first level up takes */
@@ -388,10 +364,6 @@ public:
 	/** Gecko: a wall hit in flight sticks */
 	virtual void NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UPrimitiveComponent* OtherComp, bool bSelfMoved, FVector HitLocation, FVector HitNormal, FVector NormalImpulse, const FHitResult& Hit) override;
 
-	/** Console: Cubes 8 (keeps 8 test enemies flying around, Cubes 0 removes them) */
-	UFUNCTION(Exec)
-	void Cubes(int32 Count);
-
 protected:
 
 	virtual void BeginPlay() override;
@@ -403,9 +375,6 @@ protected:
 
 	/** One step of the otherworld fade */
 	void UpdateOtherworld();
-
-	/** Spawns one missing test enemy, if any are missing */
-	void TopUpTestEnemies();
 
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 

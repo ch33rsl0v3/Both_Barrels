@@ -38,10 +38,12 @@ namespace BloodGlass
 	const int32 GridHeight = FMath::CeilToInt(PictureHeight / Reach);
 }
 
-using namespace BloodGlass;
-
 TSharedRef<SWidget> UBloodThermometer::RebuildWidget()
 {
+	// the glass and liquid numbers from the top of the file. Only here, not for the whole file:
+	// in a unity build a file-wide using spills into the next files and clashes with the engine
+	using namespace BloodGlass;
+
 	// no widget blueprint: make the tree here the first time. A full screen canvas with one image at the bottom centre
 	if (WidgetTree && !WidgetTree->RootWidget)
 	{
@@ -80,6 +82,8 @@ TSharedRef<SWidget> UBloodThermometer::RebuildWidget()
 
 void UBloodThermometer::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
+	using namespace BloodGlass;
+
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
 	const ARecoilCharacter* Player = Cast<ARecoilCharacter>(GetOwningPlayerPawn());
@@ -158,6 +162,8 @@ void UBloodThermometer::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 
 void UBloodThermometer::BuildGrid()
 {
+	using namespace BloodGlass;
+
 	for (TArray<int32>& Cell : Cells)
 	{
 		Cell.Reset();
@@ -173,6 +179,8 @@ void UBloodThermometer::BuildGrid()
 
 void UBloodThermometer::Simulate(float DeltaSeconds, const FVector2f& Force)
 {
+	using namespace BloodGlass;
+
 	if (Drops.Num() == 0)
 	{
 		return;
@@ -265,6 +273,8 @@ void UBloodThermometer::Simulate(float DeltaSeconds, const FVector2f& Force)
 
 void UBloodThermometer::Contain(FBloodDrop& Drop) const
 {
+	using namespace BloodGlass;
+
 	// distance past the tube wall (a capsule) and past the bulb wall (a circle). Inside either one is fine
 	const FVector2f Along = TubeEnd - TubeStart;
 	const float T = FMath::Clamp(FVector2f::DotProduct(Drop.Position - TubeStart, Along) / Along.SizeSquared(), 0.0f, 1.0f);
@@ -293,6 +303,8 @@ void UBloodThermometer::Contain(FBloodDrop& Drop) const
 
 void UBloodThermometer::DrawDensity()
 {
+	using namespace BloodGlass;
+
 	FMemory::Memzero(Density.GetData(), Density.Num() * sizeof(float));
 
 	const float Scale = TexWidth / PictureWidth;
