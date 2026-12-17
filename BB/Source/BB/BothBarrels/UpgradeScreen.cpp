@@ -45,7 +45,7 @@ TSharedRef<SWidget> UUpgradeScreen::RebuildWidget()
 	return Super::RebuildWidget();
 }
 
-void UUpgradeScreen::Open(ARecoilCharacter* InPlayer, UMaterialInterface* InCardMaterial, USoundBase* InBreakSound, const TArray<UTexture2D*>& Pictures, const TArray<int32>& InCardIndices)
+void UUpgradeScreen::Open(ARecoilCharacter* InPlayer, UMaterialInterface* InCardMaterial, USoundBase* InBreakSound, const TArray<UTexture2D*>& Pictures, const TArray<UTexture2D*>& RankPictures, const TArray<int32>& InCardIndices)
 {
 	Player = InPlayer;
 	CardMaterial = InCardMaterial;
@@ -85,6 +85,23 @@ void UUpgradeScreen::Open(ARecoilCharacter* InPlayer, UMaterialInterface* InCard
 		CardInstances.Add(Instance);
 		CardPictures.Add(Pictures[Window]);
 		Glow.Add(0.0f);
+
+		// an upgrade window gets its level medallion on the corner. It turns around the window's centre, so it leans with it
+		UImage* Rank = nullptr;
+
+		if (RankPictures.IsValidIndex(Window) && RankPictures[Window])
+		{
+			Rank = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+			Rank->SetBrushFromTexture(RankPictures[Window]);
+			Rank->SetRenderTransformPivot((CardSize * 0.5f - RankOffset) / RankSize);
+
+			UCanvasPanelSlot* RankSlot = Root->AddChildToCanvas(Rank);
+			RankSlot->SetAnchors(FAnchors(0.5f, 0.5f));
+			RankSlot->SetSize(FVector2D(RankSize));
+			RankSlot->SetPosition(CardSlot->GetPosition() - CardSize * 0.5f + RankOffset);
+		}
+
+		Ranks.Add(Rank);
 	}
 }
 
@@ -196,7 +213,31 @@ void UUpgradeScreen::Shatter(int32 Window, const FVector2D& HitPoint)
 		ShardImages.Add(Piece);
 	}
 
+	// the medallion falls off as one more piece, spinning around its own middle
+	if (UImage* Rank = Ranks[Window])
+	{
+		Rank->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+
+		FGlassShard Shard;
+		Shard.Image = Rank;
+		Shard.Velocity = FVector2D(FMath::FRandRange(150.0f, 350.0f), FMath::FRandRange(-550.0f, -400.0f));
+		Shard.Spin = FMath::FRandRange(300.0f, 600.0f);
+		Shards.Add(Shard);
+	}
+
 	Cards[Window]->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void UUpgradeScreen::PoseWindow(int32 Window, const FWidgetTransform& Transform, float Opacity)
+{
+	Cards[Window]->SetRenderTransform(Transform);
+	Cards[Window]->SetRenderOpacity(Opacity);
+
+	if (UImage* Rank = Ranks[Window])
+	{
+		Rank->SetRenderTransform(Transform);
+		Rank->SetRenderOpacity(Opacity);
+	}
 }
 
 void UUpgradeScreen::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -226,8 +267,7 @@ void UUpgradeScreen::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 			FWidgetTransform Transform;
 			Transform.Scale = FVector2D(1.0f + 0.06f * Glow[Window]);
 			Transform.Translation = FVector2D(0.0f, -14.0f * Glow[Window] - 60.0f * Drop);
-			Cards[Window]->SetRenderTransform(Transform);
-			Cards[Window]->SetRenderOpacity(Own);
+			PoseWindow(Window, Transform, Own);
 		}
 
 		return;
@@ -247,12 +287,11 @@ void UUpgradeScreen::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 		if (Window != PickedSlot)
 		{
 			const float Fade = FMath::Clamp(BrokenTime / 0.3f, 0.0f, 1.0f);
-			Cards[Window]->SetRenderOpacity(1.0f - Fade);
 
 			FWidgetTransform Transform;
 			Transform.Scale = FVector2D(1.0f - 0.08f * Fade);
 			Transform.Translation = FVector2D(0.0f, 40.0f * Fade * Fade);
-			Cards[Window]->SetRenderTransform(Transform);
+			PoseWindow(Window, Transform, 1.0f - Fade);
 		}
 	}
 

@@ -41,12 +41,19 @@ public:
 	UPROPERTY(EditAnywhere, Category="Choice")
 	float CardGap = 70.0f;
 
+	/** The level medallion of an upgrade window: its size and where its top left corner sits on the window */
+	UPROPERTY(EditAnywhere, Category="Choice")
+	float RankSize = 88.0f;
+
+	UPROPERTY(EditAnywhere, Category="Choice")
+	FVector2D RankOffset = FVector2D(200.0f, 0.0f);
+
 	/** Seconds the glass flies before the game goes on */
 	UPROPERTY(EditAnywhere, Category="Choice")
 	float BreakTime = 0.7f;
 
-	/** Sets the windows up: the card pictures and which pool card each one gives */
-	void Open(ARecoilCharacter* InPlayer, UMaterialInterface* InCardMaterial, USoundBase* InBreakSound, const TArray<UTexture2D*>& Pictures, const TArray<int32>& InCardIndices);
+	/** Sets the windows up: the card pictures, their level medallions (none for a new thing) and which pool card each one gives */
+	void Open(ARecoilCharacter* InPlayer, UMaterialInterface* InCardMaterial, USoundBase* InBreakSound, const TArray<UTexture2D*>& Pictures, const TArray<UTexture2D*>& RankPictures, const TArray<int32>& InCardIndices);
 
 	/** Takes the window in this slot, as if it was clicked */
 	void PickSlot(int32 Window);
@@ -65,6 +72,9 @@ protected:
 	/** Breaks the picked window into shards flying away from where it was hit */
 	void Shatter(int32 Window, const FVector2D& HitPoint);
 
+	/** Moves, scales and fades a window together with its medallion */
+	void PoseWindow(int32 Window, const FWidgetTransform& Transform, float Opacity);
+
 	TWeakObjectPtr<ARecoilCharacter> Player;
 
 	UPROPERTY(Transient)
@@ -81,6 +91,10 @@ protected:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> CardInstances;
+
+	/** The level medallion of each window, null on a new thing */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UImage>> Ranks;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTexture2D>> CardPictures;

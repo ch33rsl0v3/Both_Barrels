@@ -465,9 +465,11 @@ void ARecoilCharacter::Bleed(float Amount)
 
 void ARecoilCharacter::OfferUpgrades()
 {
-	// what can still be taken, gun upgrades and mutations apart
-	TArray<int32> GunCards;
-	TArray<int32> Mutations;
+	// what can still be taken, sorted four ways: gun or body, something new or one more level of what you have
+	TArray<int32> NewGun;
+	TArray<int32> MoreGun;
+	TArray<int32> NewMutations;
+	TArray<int32> MoreMutations;
 
 	for (int32 Index = 0; Index < UpgradePool.Num(); ++Index)
 	{
@@ -483,22 +485,62 @@ void ARecoilCharacter::OfferUpgrades()
 			continue;
 		}
 
-		(Card.bMutation ? Mutations : GunCards).Add(Index);
+		const bool bOwned = TakenTimes[Index] > 0;
+
+		if (Card.bMutation)
+		{
+			(bOwned ? MoreMutations : NewMutations).Add(Index);
+		}
+		else
+		{
+			(bOwned ? MoreGun : NewGun).Add(Index);
+		}
 	}
 
-	auto TakeRandom = [](TArray<int32>& From) { return From.Num() > 0 ? From[FMath::RandRange(0, From.Num() - 1)] : INDEX_NONE; };
-
-	// three windows; every few levels the middle one is a mutation
-	TArray<int32> Offer;
-	const bool bMutationLevel = Level % MutationEveryLevel == 0 && Mutations.Num() > 0;
-
-	while (Offer.Num() < 3 && (GunCards.Num() > 0 || Mutations.Num() > 0))
+	// takes a random card out of the first list that has any, INDEX_NONE if all of them are empty
+	auto TakeFrom = [](std::initializer_list<TArray<int32>*> Lists) -> int32
 	{
-		const bool bWantMutation = (bMutationLevel && Offer.Num() == 1) || GunCards.Num() == 0;
-		TArray<int32>& From = bWantMutation && Mutations.Num() > 0 ? Mutations : GunCards;
-		const int32 Picked = TakeRandom(From);
-		From.Remove(Picked);
-		Offer.Add(Picked);
+		for (TArray<int32>* List : Lists)
+		{
+			if (List->Num() > 0)
+			{
+				const int32 At = FMath::RandRange(0, List->Num() - 1);
+				const int32 Card = (*List)[At];
+				List->RemoveAtSwap(At);
+				return Card;
+			}
+		}
+
+		return INDEX_NONE;
+	};
+
+	// three windows: one grows something you already have, the others bring new things.
+	// Whatever list runs dry, the other one fills in
+	TArray<int32> Offer;
+	Offer.Add(TakeFrom({ &MoreGun, &NewGun }));
+	Offer.Add(TakeFrom({ &NewGun, &MoreGun }));
+	Offer.Add(TakeFrom({ &NewGun, &MoreGun }));
+	Offer.Remove(INDEX_NONE);
+
+	// every few levels the middle window is flesh: a mutation. It also fills in when the gun has nothing left to give
+	const bool bMutationLevel = Level % MutationEveryLevel == 0;
+	const int32 Mutation = bMutationLevel || Offer.Num() < 3 ? TakeFrom({ &NewMutations, &MoreMutations }) : INDEX_NONE;
+
+	if (Mutation != INDEX_NONE && Offer.Num() == 3)
+	{
+		// it pushes out the last window: the first one, the growing one, stays
+		Offer.Pop();
+	}
+
+	// the growing window should not always hang on the left
+	for (int32 Index = Offer.Num() - 1; Index > 0; --Index)
+	{
+		Offer.Swap(Index, FMath::RandRange(0, Index));
+	}
+
+	if (Mutation != INDEX_NONE)
+	{
+		Offer.Insert(Mutation, FMath::Min(1, Offer.Num()));
 	}
 
 	if (Offer.Num() == 0)
@@ -518,15 +560,20 @@ void ARecoilCharacter::OfferUpgrades()
 
 	bChoosing = true;
 
+	// a window that grows what you have wears a medallion with the level it brings: taken once, it offers II
 	TArray<UTexture2D*> Pictures;
+	TArray<UTexture2D*> Ranks;
 
 	for (const int32 CardIndex : Offer)
 	{
 		Pictures.Add(UpgradePool[CardIndex].Picture);
+
+		const int32 RankIndex = TakenTimes[CardIndex] - 1;
+		Ranks.Add(RankPictures.IsValidIndex(RankIndex) ? RankPictures[RankIndex].Get() : nullptr);
 	}
 
 	UpgradeScreen = CreateWidget<UUpgradeScreen>(PlayerController, UUpgradeScreen::StaticClass());
-	UpgradeScreen->Open(this, CardMaterial, WindowBreakSound, Pictures, Offer);
+	UpgradeScreen->Open(this, CardMaterial, WindowBreakSound, Pictures, Ranks, Offer);
 	UpgradeScreen->AddToViewport(10);
 
 	// everything stops; the mouse is free and starts in the middle, between the windows

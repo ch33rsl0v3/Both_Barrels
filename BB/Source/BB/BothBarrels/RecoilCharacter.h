@@ -189,6 +189,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Level|Windows")
 	TObjectPtr<USoundBase> WindowBreakSound;
 
+	/** Medallions pinned to a window that upgrades something you already have: II, III, IV... in this order */
+	UPROPERTY(EditAnywhere, Category="Level|Windows")
+	TArray<TObjectPtr<UTexture2D>> RankPictures;
+
 	/** The thermometer: UI material with Fill, Lag, Wave, Phase, Level, Glow */
 	UPROPERTY(EditAnywhere, Category="Level|Thermometer")
 	TObjectPtr<UMaterialInterface> ThermometerMaterial;
