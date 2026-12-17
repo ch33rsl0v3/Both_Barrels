@@ -41,12 +41,12 @@ public:
 	UPROPERTY(EditAnywhere, Category="Choice")
 	float CardGap = 70.0f;
 
-	/** The level medallion of an upgrade window: its size and where its top left corner sits on the window */
+	/** The level medallion of an upgrade window: its size and where its middle sits on the window, here on the tip of the arch */
 	UPROPERTY(EditAnywhere, Category="Choice")
 	float RankSize = 88.0f;
 
 	UPROPERTY(EditAnywhere, Category="Choice")
-	FVector2D RankOffset = FVector2D(200.0f, 0.0f);
+	FVector2D RankCenter = FVector2D(150.0f, 22.0f);
 
 	/** Seconds the glass flies before the game goes on */
 	UPROPERTY(EditAnywhere, Category="Choice")

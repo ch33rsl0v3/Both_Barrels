@@ -93,12 +93,13 @@ void UUpgradeScreen::Open(ARecoilCharacter* InPlayer, UMaterialInterface* InCard
 		{
 			Rank = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
 			Rank->SetBrushFromTexture(RankPictures[Window]);
-			Rank->SetRenderTransformPivot((CardSize * 0.5f - RankOffset) / RankSize);
+			Rank->SetRenderTransformPivot((CardSize * 0.5f - RankCenter) / RankSize + FVector2D(0.5f));
 
 			UCanvasPanelSlot* RankSlot = Root->AddChildToCanvas(Rank);
 			RankSlot->SetAnchors(FAnchors(0.5f, 0.5f));
 			RankSlot->SetSize(FVector2D(RankSize));
-			RankSlot->SetPosition(CardSlot->GetPosition() - CardSize * 0.5f + RankOffset);
+			RankSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+			RankSlot->SetPosition(CardSlot->GetPosition() - CardSize * 0.5f + RankCenter);
 		}
 
 		Ranks.Add(Rank);
