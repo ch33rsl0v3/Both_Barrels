@@ -14,6 +14,28 @@ class UNiagaraSystem;
 class USoundBase;
 class UBlastBalls;
 class ATowerZone;
+class ABloodClot;
+
+/** How an enemy hurts the player */
+UENUM()
+enum class ESkullAttack : uint8
+{
+	/** Only flies around */
+	None,
+	/** Winds up, then rams straight at you */
+	Ram,
+	/** Winds up with its jaw wide, then spits a clot of blood */
+	Spit
+};
+
+/** Where an attack is */
+enum class EAttackPhase : uint8
+{
+	Cruise,
+	WindUp,
+	Strike,
+	Recover
+};
 
 /**
  *  Test enemy: a flying cube. It flits around the player at random, bleeds where pellets hit
@@ -257,6 +279,72 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Status")
 	int32 IceStencil = 8;
 
+	/** How it hurts the player */
+	UPROPERTY(EditAnywhere, Category="Attack")
+	ESkullAttack Attack = ESkullAttack::None;
+
+	/** Seconds between its attacks, min and max. The first one comes this long after it appears */
+	UPROPERTY(EditAnywhere, Category="Attack", meta = (EditCondition = "Attack != ESkullAttack::None"))
+	FVector2D AttackInterval = FVector2D(4.0f, 8.0f);
+
+	/** It only attacks a player this close, and only one it can see */
+	UPROPERTY(EditAnywhere, Category="Attack", meta = (ClampMin = 0, Units = "cm", EditCondition = "Attack != ESkullAttack::None"))
+	float AttackRange = 2200.0f;
+
+	/** It only starts an attack inside the player's view: the cosine of the angle from the look direction (0.5 = 60 degrees) */
+	UPROPERTY(EditAnywhere, Category="Attack", meta = (ClampMin = -1, ClampMax = 1, EditCondition = "Attack != ESkullAttack::None"))
+	float AttackViewCone = 0.5f;
+
+	/** The warning before the strike: it trembles, swells and screams. Long enough to get out of the way */
+	UPROPERTY(EditAnywhere, Category="Attack", meta = (ClampMin = 0.05, Units = "Seconds", EditCondition = "Attack != ESkullAttack::None"))
+	float WindUpTime = 0.6f;
+
+	/** It grows this much while winding up */
+	UPROPERTY(EditAnywhere, Category="Attack", meta = (ClampMin = 0, EditCondition = "Attack != ESkullAttack::None"))
+	float WindUpSwell = 0.25f;
+
+	/** While winding up it blinks in this stencil: 3 = blood red */
+	UPROPERTY(EditAnywhere, Category="Attack", meta = (EditCondition = "Attack != ESkullAttack::None"))
+	int32 WarnStencil = 3;
+
+	/** After a strike it keeps away this long before the next one can start */
+	UPROPERTY(EditAnywhere, Category="Attack", meta = (ClampMin = 0, Units = "Seconds", EditCondition = "Attack != ESkullAttack::None"))
+	float RecoverTime = 0.8f;
+
+	UPROPERTY(EditAnywhere, Category="Attack", meta = (EditCondition = "Attack != ESkullAttack::None"))
+	TObjectPtr<USoundBase> WindUpSound;
+
+	UPROPERTY(EditAnywhere, Category="Attack", meta = (EditCondition = "Attack != ESkullAttack::None"))
+	TObjectPtr<USoundBase> StrikeSound;
+
+	/** Ram: speed of the charge */
+	UPROPERTY(EditAnywhere, Category="Attack|Ram", meta = (ClampMin = 0, Units = "CentimetersPerSecond", EditCondition = "Attack == ESkullAttack::Ram"))
+	float RamSpeed = 2600.0f;
+
+	/** Ram: the charge gives up after this long */
+	UPROPERTY(EditAnywhere, Category="Attack|Ram", meta = (ClampMin = 0.05, Units = "Seconds", EditCondition = "Attack == ESkullAttack::Ram"))
+	float RamTime = 0.9f;
+
+	/** Ram: aims where the player will be this many seconds later. 0 = where the player is */
+	UPROPERTY(EditAnywhere, Category="Attack|Ram", meta = (ClampMin = 0, Units = "Seconds", EditCondition = "Attack == ESkullAttack::Ram"))
+	float RamLead = 0.15f;
+
+	/** Ram: winding up it drifts back from the player, like pulling back a fist */
+	UPROPERTY(EditAnywhere, Category="Attack|Ram", meta = (ClampMin = 0, Units = "CentimetersPerSecond", EditCondition = "Attack == ESkullAttack::Ram"))
+	float RamPullBack = 250.0f;
+
+	/** Spit: what it spits */
+	UPROPERTY(EditAnywhere, Category="Attack|Spit", meta = (EditCondition = "Attack == ESkullAttack::Spit"))
+	TSubclassOf<ABloodClot> ClotClass;
+
+	/** Spit: clot speed */
+	UPROPERTY(EditAnywhere, Category="Attack|Spit", meta = (ClampMin = 0, Units = "CentimetersPerSecond", EditCondition = "Attack == ESkullAttack::Spit"))
+	float SpitSpeed = 1400.0f;
+
+	/** Spit: aims where the player will be this many seconds later */
+	UPROPERTY(EditAnywhere, Category="Attack|Spit", meta = (ClampMin = 0, Units = "Seconds", EditCondition = "Attack == ESkullAttack::Spit"))
+	float SpitLead = 0.25f;
+
 	UPROPERTY(EditAnywhere, Category="Feel", meta = (ClampMin = 0, Units = "Seconds"))
 	float HitStopTime = 0.07f;
 
@@ -312,6 +400,16 @@ protected:
 	/** How long the player has been off its floor */
 	float PlayerAwayTime = 0.0f;
 
+	EAttackPhase Phase = EAttackPhase::Cruise;
+	float PhaseTime = 0.0f;
+	float NextAttackTime = 0.0f;
+
+	/** Holds one of the few attacker places in the blood subsystem */
+	bool bHoldsAttackSlot = false;
+
+	/** The charge's direction, fixed when the wind-up ends */
+	FVector StrikeDirection = FVector::ForwardVector;
+
 public:
 
 	ACubeEnemy();
@@ -343,8 +441,31 @@ protected:
 
 	virtual void BeginPlay() override;
 
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 	/** Random flight around the player */
 	void Fly(float DeltaSeconds);
+
+	/** The attack: starts one when it may, runs the wind-up and the strike. True while it steers the flight itself */
+	bool UpdateAttack(float DeltaSeconds);
+
+	/** Is the player close, visible and still playing */
+	bool CanAttack(const class ARecoilCharacter* Player) const;
+
+	/** Stops the attack where it is (shot during the wind-up, frozen, dead) and gives back the attacker place */
+	void CancelAttack();
+
+	/** Into the next phase of the attack */
+	void SetPhase(EAttackPhase NewPhase);
+
+	/** Spit: the clot leaves the mouth */
+	void SpitClot(const class ARecoilCharacter* Player);
+
+	/** Turns to look along Direction */
+	void FaceToward(const FVector& Direction, float DeltaSeconds, float Speed);
+
+	/** The style filter's stencil on every visible part */
+	void SetPartsStencil(int32 Stencil);
 
 	/** Frozen: no wings, just gravity and a heavy bounce */
 	void Fall(float DeltaSeconds);

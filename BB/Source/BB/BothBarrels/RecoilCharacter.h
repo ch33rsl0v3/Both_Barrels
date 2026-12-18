@@ -6,6 +6,7 @@
 #include "ShooterCharacter.h"
 #include "Upgrades.h"
 #include "PauseMenu.h"
+#include "CandleHUD.h"
 #include "RecoilCharacter.generated.h"
 
 class ADoubleBarrelShotgun;
@@ -20,6 +21,9 @@ class UUpgradeScreen;
 class UBloodThermometer;
 class USoundClass;
 class USoundMix;
+class UCameraShakeBase;
+class UDeathScreen;
+class AHeartPickup;
 
 /** One rust stain growing out of a kill */
 struct FRustSpot
@@ -264,6 +268,97 @@ protected:
 
 	FDelegateHandle BloodHandle;
 
+	// ---------- life: candles on the thermometer ----------
+
+	/** Candles at the start of a run: hits you can take */
+	UPROPERTY(EditAnywhere, Category="Life", meta = (ClampMin = 1, ClampMax = 6))
+	int32 MaxCandles = 3;
+
+	int32 Candles = 0;
+
+	/** After a hit nothing can hurt you for this long */
+	UPROPERTY(EditAnywhere, Category="Life", meta = (ClampMin = 0, Units = "Seconds"))
+	float HitInvulnerability = 1.0f;
+
+	/** A hit knocks you away from what hit you, this fast: your flight is broken */
+	UPROPERTY(EditAnywhere, Category="Life", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float HitKnockback = 1300.0f;
+
+	/** ...and a little up */
+	UPROPERTY(EditAnywhere, Category="Life", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float HitLift = 300.0f;
+
+	/** The world nearly stops for a moment when you are hit, real seconds */
+	UPROPERTY(EditAnywhere, Category="Life", meta = (ClampMin = 0, Units = "Seconds"))
+	float HurtStopTime = 0.1f;
+
+	/** The candles, the cracks and the red edge */
+	UPROPERTY(EditAnywhere, Category="Life")
+	FCandleArt CandleArt;
+
+	/** You got hit */
+	UPROPERTY(EditAnywhere, Category="Life")
+	TObjectPtr<USoundBase> HurtSound;
+
+	/** A candle goes out */
+	UPROPERTY(EditAnywhere, Category="Life")
+	TObjectPtr<USoundBase> CandleOutSound;
+
+	/** A heart lights a candle */
+	UPROPERTY(EditAnywhere, Category="Life")
+	TObjectPtr<USoundBase> RelightSound;
+
+	/** The last candle went out */
+	UPROPERTY(EditAnywhere, Category="Life")
+	TObjectPtr<USoundBase> RunOverSound;
+
+	UPROPERTY(EditAnywhere, Category="Life")
+	TSubclassOf<UCameraShakeBase> HurtShake;
+
+	/** The world runs this slow when you die, until the death screen is up */
+	UPROPERTY(EditAnywhere, Category="Life", meta = (ClampMin = 0.01, ClampMax = 1))
+	float DeathSlowMo = 0.25f;
+
+	/** Real seconds from the last candle going out to the death screen */
+	UPROPERTY(EditAnywhere, Category="Life", meta = (ClampMin = 0, Units = "Seconds"))
+	float DeathScreenDelay = 1.0f;
+
+	/** What kills drop to heal you */
+	UPROPERTY(EditAnywhere, Category="Life|Hearts")
+	TSubclassOf<AHeartPickup> HeartClass;
+
+	/** Chance a kill drops a heart */
+	UPROPERTY(EditAnywhere, Category="Life|Hearts", meta = (ClampMin = 0, ClampMax = 1))
+	float HeartDropChance = 0.08f;
+
+	/** ...times this while only one candle burns */
+	UPROPERTY(EditAnywhere, Category="Life|Hearts", meta = (ClampMin = 1))
+	float LastCandleDropScale = 3.0f;
+
+	/** A heart taken with every candle burning gives this much blood instead */
+	UPROPERTY(EditAnywhere, Category="Life|Hearts", meta = (ClampMin = 0))
+	float HeartBloodWhenFull = 2.0f;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UCandleHUD> CandleHUD;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDeathScreen> DeathScreen;
+
+	float InvulnerableUntil = -100.0f;
+
+	bool bRunOver = false;
+
+	/** Real time when the death screen comes up, below zero when not waiting */
+	float DeathScreenAt = -1.0f;
+
+	/** The run's numbers for the death screen */
+	float RunStartTime = 0.0f;
+	float StartHeight = 0.0f;
+	float BestHeight = 0.0f;
+	float RunSeconds = 0.0f;
+	int32 Kills = 0;
+
 	// ---------- what the taken upgrades and mutations changed ----------
 
 	/** All recoil is multiplied by this (Long Barrels weaken it) */
@@ -435,6 +530,41 @@ public:
 	UFUNCTION(Exec)
 	void Take(int32 CardIndex);
 
+	/** Enemies blow out a candle; your own shots and blasts don't hurt you */
+	virtual float TakeDamage(float Damage, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
+
+	UFUNCTION(BlueprintPure, Category="Life")
+	int32 GetCandles() const { return Candles; }
+
+	UFUNCTION(BlueprintPure, Category="Life")
+	int32 GetMaxCandles() const { return MaxCandles; }
+
+	/** The last candle went out: the run is over until the restart */
+	UFUNCTION(BlueprintPure, Category="Life")
+	bool IsRunOver() const { return bRunOver; }
+
+	/** A heart was flown into: lights a candle, or gives blood if all of them burn */
+	void PickUpHeart();
+
+	/** Starts the climb again from the bottom: the level loads anew, nothing is kept */
+	void RestartRun();
+
+	/** Console: Hurt (an enemy hit: one candle goes out) */
+	UFUNCTION(Exec)
+	void Hurt();
+
+	/** Console: Mend (a heart: one candle lit) */
+	UFUNCTION(Exec)
+	void Mend();
+
+	/** Console: Snuff (all candles out, the run ends) */
+	UFUNCTION(Exec)
+	void Snuff();
+
+	/** Console: Heart (drops a heart 4 m in front of you) */
+	UFUNCTION(Exec)
+	void Heart();
+
 	/** Gecko: a wall hit in flight sticks */
 	virtual void NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UPrimitiveComponent* OtherComp, bool bSelfMoved, FVector HitLocation, FVector HitNormal, FVector NormalImpulse, const FHitResult& Hit) override;
 
@@ -452,8 +582,17 @@ protected:
 
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	/** A kill happened: start a rust stain there */
+	/** A kill happened: counts it, maybe drops a heart, and in rust paint mode starts a rust stain there */
 	void OnGoreKill(const FVector& Location, float Size);
+
+	/** Puts the candles on screen once a player controls us */
+	void ShowCandles(APlayerController* PlayerController);
+
+	/** The last candle is out: slow motion, then the death screen */
+	void EndRun();
+
+	/** The numbers of the run and the screen that shows them */
+	void OpenDeathScreen();
 
 	/** Grows the stains: draws them a bit bigger into the mask */
 	void UpdateRustPaint();

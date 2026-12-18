@@ -47,6 +47,23 @@ public:
 	/** Counts a new chunk. If there are too many, the oldest one is asked to go */
 	void AddChunk(AActor* Chunk);
 
+	/** Most enemies winding up or striking at the same moment, so attacks come one or two at a time */
+	int32 MaxAttackers = 2;
+
+	/** An enemy wants to attack: true if there is room, and then it counts as attacking until EndAttack */
+	bool TryStartAttack()
+	{
+		if (Attackers >= MaxAttackers)
+		{
+			return false;
+		}
+
+		++Attackers;
+		return true;
+	}
+
+	void EndAttack() { Attackers = FMath::Max(Attackers - 1, 0); }
+
 private:
 
 	TArray<TWeakObjectPtr<UDecalComponent>> Splats;
@@ -55,4 +72,6 @@ private:
 	int32 SplatCount = 0;
 
 	TArray<TWeakObjectPtr<AActor>> Chunks;
+
+	int32 Attackers = 0;
 };

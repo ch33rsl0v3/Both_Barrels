@@ -27,6 +27,10 @@
 #include "AudioDevice.h"
 #include "Sound/SoundClass.h"
 #include "Sound/SoundMix.h"
+#include "DeathScreen.h"
+#include "HeartPickup.h"
+#include "Camera/CameraShakeBase.h"
+#include "Engine/DamageEvents.h"
 
 ARecoilCharacter::ARecoilCharacter()
 {
@@ -77,6 +81,12 @@ void ARecoilCharacter::BeginPlay()
 	}
 
 	TakenTimes.Init(0, UpgradePool.Num());
+
+	// a fresh run: every candle burns, the clock and the height start here
+	Candles = MaxCandles;
+	RunStartTime = GetWorld()->GetTimeSeconds();
+	StartHeight = GetActorLocation().Z;
+	BestHeight = StartHeight;
 
 	SetRustPaint(bRustPaint);
 
@@ -257,6 +267,23 @@ void ARecoilCharacter::Tick(float DeltaSeconds)
 			Thermometer->BarMaterial = ThermometerMaterial;
 			Thermometer->AddToViewport();
 		}
+	}
+
+	// the candles too
+	if (!CandleHUD)
+	{
+		if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+		{
+			ShowCandles(PlayerController);
+		}
+	}
+
+	BestHeight = FMath::Max(BestHeight, GetActorLocation().Z);
+
+	// the death screen waits for the slow motion to show the fall
+	if (DeathScreenAt >= 0.0f && GetWorld()->GetRealTimeSeconds() >= DeathScreenAt)
+	{
+		OpenDeathScreen();
 	}
 
 	// real time, so the hit stop slow-mo after the kill doesn't stretch the wait
@@ -512,6 +539,21 @@ void ARecoilCharacter::RustPaint(bool bEnabled)
 
 void ARecoilCharacter::OnGoreKill(const FVector& Location, float Size)
 {
+	++Kills;
+
+	// now and then a kill leaves a heart behind, more often when only one candle burns
+	if (HeartClass && !bRunOver)
+	{
+		const float Chance = HeartDropChance * (Candles == 1 ? LastCandleDropScale : 1.0f);
+
+		if (FMath::FRand() < Chance)
+		{
+			FActorSpawnParameters SpawnParams;
+			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			GetWorld()->SpawnActor<AHeartPickup>(HeartClass, Location, FRotator::ZeroRotator, SpawnParams);
+		}
+	}
+
 	if (!bRustPaint || !RustMask || !RustBrush)
 	{
 		return;
@@ -1014,4 +1056,230 @@ void ARecoilCharacter::UpdateWallStick(float DeltaSeconds)
 	{
 		LetGoOfWall();
 	}
+}
+
+// ---------- life ----------
+
+void ARecoilCharacter::ShowCandles(APlayerController* PlayerController)
+{
+	if (CandleArt.Candles.Num() == 0)
+	{
+		return;
+	}
+
+	CandleHUD = CreateWidget<UCandleHUD>(PlayerController, UCandleHUD::StaticClass());
+	CandleHUD->Setup(CandleArt, Candles);
+	CandleHUD->AddToViewport(1);
+}
+
+float ARecoilCharacter::TakeDamage(float Damage, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+{
+	// our own pellets, blasts and bolts never hurt us; nothing does while the windows hang or after the end
+	const bool bOwnDamage = (EventInstigator && EventInstigator == GetController()) || DamageCauser == this || (DamageCauser && DamageCauser->GetOwner() == this);
+
+	if (Damage <= 0.0f || bRunOver || bChoosing || bOwnDamage)
+	{
+		return 0.0f;
+	}
+
+	// a moment of safety after every hit, so two skulls can't take two candles at once
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	if (Now < InvulnerableUntil)
+	{
+		return 0.0f;
+	}
+
+	InvulnerableUntil = Now + HitInvulnerability;
+
+	Candles = FMath::Max(Candles - 1, 0);
+
+	// knocked away from what hit us: whatever flight we had is broken
+	const FVector From = DamageCauser ? DamageCauser->GetActorLocation() : GetActorLocation() + GetControlRotation().Vector() * 100.0f;
+
+	if (bStuck)
+	{
+		LetGoOfWall();
+	}
+
+	LaunchCharacter((GetActorLocation() - From).GetSafeNormal() * HitKnockback + FVector(0.0f, 0.0f, HitLift), true, true);
+
+	if (CandleHUD)
+	{
+		CandleHUD->SetLit(Candles);
+
+		// the glass cracks from the side of the screen the hit came from: 0 bottom left, 1 top right, 2 top left, 3 bottom right
+		const FVector Local = GetControlRotation().UnrotateVector(From - GetActorLocation());
+		const bool bRight = Local.Y > 0.0f;
+		const bool bTop = Local.Z > 0.0f;
+		CandleHUD->Crack(bTop ? (bRight ? 1 : 2) : (bRight ? 3 : 0));
+	}
+
+	if (HurtSound)
+	{
+		UGameplayStatics::PlaySound2D(this, HurtSound);
+	}
+
+	if (CandleOutSound)
+	{
+		UGameplayStatics::PlaySound2D(this, CandleOutSound);
+	}
+
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		if (HurtShake)
+		{
+			PlayerController->ClientStartCameraShake(HurtShake, 1.5f);
+		}
+	}
+
+	if (Candles <= 0)
+	{
+		EndRun();
+		return Damage;
+	}
+
+	// hit stop: the world almost freezes so you feel it. Timers run on game time, so the wait is scaled too
+	if (HurtStopTime > 0.0f)
+	{
+		constexpr float StopSpeed = 0.05f;
+		UGameplayStatics::SetGlobalTimeDilation(this, StopSpeed);
+
+		FTimerHandle Handle;
+		UWorld* World = GetWorld();
+		World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			if (!bRunOver)
+			{
+				UGameplayStatics::SetGlobalTimeDilation(this, 1.0f);
+			}
+		}), HurtStopTime * StopSpeed, false);
+	}
+
+	return Damage;
+}
+
+void ARecoilCharacter::EndRun()
+{
+	bRunOver = true;
+	RunSeconds = GetWorld()->GetTimeSeconds() - RunStartTime;
+
+	// no more shooting or looking: you watch yourself fall in slow motion
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		DisableInput(PlayerController);
+	}
+
+	UGameplayStatics::SetGlobalTimeDilation(this, DeathSlowMo);
+
+	if (RunOverSound)
+	{
+		UGameplayStatics::PlaySound2D(this, RunOverSound);
+	}
+
+	DeathScreenAt = GetWorld()->GetRealTimeSeconds() + DeathScreenDelay;
+}
+
+void ARecoilCharacter::OpenDeathScreen()
+{
+	DeathScreenAt = -1.0f;
+
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+
+	if (!PlayerController || DeathScreen)
+	{
+		return;
+	}
+
+	const int32 Height = FMath::Max(FMath::RoundToInt((BestHeight - StartHeight) / 100.0f), 0);
+	const int32 Seconds = FMath::FloorToInt(RunSeconds);
+
+	TArray<FText> Lines;
+	Lines.Add(FText::Format(NSLOCTEXT("DeathScreen", "Height", "Height   {0} m"), FText::AsNumber(Height)));
+	Lines.Add(FText::Format(NSLOCTEXT("DeathScreen", "Time", "Time   {0}"), FText::FromString(FString::Printf(TEXT("%d:%02d"), Seconds / 60, Seconds % 60))));
+	Lines.Add(FText::Format(NSLOCTEXT("DeathScreen", "Kills", "Kills   {0}"), FText::AsNumber(Kills)));
+	Lines.Add(FText::Format(NSLOCTEXT("DeathScreen", "Level", "Blood level   {0}"), FText::AsNumber(Level)));
+
+	DeathScreen = CreateWidget<UDeathScreen>(PlayerController, UDeathScreen::StaticClass());
+	DeathScreen->Open(this, MenuArt, Lines);
+	DeathScreen->AddToViewport(30);
+
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(DeathScreen->TakeWidget());
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
+	PlayerController->SetInputMode(InputMode);
+	PlayerController->SetShowMouseCursor(true);
+}
+
+void ARecoilCharacter::RestartRun()
+{
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.0f);
+
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		PlayerController->SetInputMode(FInputModeGameOnly());
+		PlayerController->SetShowMouseCursor(false);
+	}
+
+	// the same level from the start: the bottom of the tower, no blood, no upgrades
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this, true)));
+}
+
+void ARecoilCharacter::PickUpHeart()
+{
+	if (bRunOver)
+	{
+		return;
+	}
+
+	if (Candles < MaxCandles)
+	{
+		++Candles;
+
+		if (CandleHUD)
+		{
+			CandleHUD->SetLit(Candles);
+		}
+
+		if (RelightSound)
+		{
+			UGameplayStatics::PlaySound2D(this, RelightSound);
+		}
+	}
+	else
+	{
+		// every candle burns already: the heart is just blood
+		EarnBlood(HeartBloodWhenFull);
+	}
+}
+
+void ARecoilCharacter::Hurt()
+{
+	InvulnerableUntil = -100.0f;
+	TakeDamage(1.0f, FDamageEvent(), nullptr, nullptr);
+}
+
+void ARecoilCharacter::Mend()
+{
+	PickUpHeart();
+}
+
+void ARecoilCharacter::Snuff()
+{
+	Candles = 1;
+	Hurt();
+}
+
+void ARecoilCharacter::Heart()
+{
+	if (!HeartClass)
+	{
+		return;
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	const FVector Where = GetFirstPersonCameraComponent()->GetComponentLocation() + GetControlRotation().Vector() * 400.0f;
+	GetWorld()->SpawnActor<AHeartPickup>(HeartClass, Where, FRotator::ZeroRotator, SpawnParams);
 }

@@ -5,6 +5,9 @@
 #include "CubeChunk.h"
 #include "BlastBalls.h"
 #include "TowerZone.h"
+#include "BloodClot.h"
+#include "RecoilCharacter.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
@@ -114,6 +117,7 @@ void ACubeEnemy::BeginPlay()
 	NoiseSeed = FVector(FMath::FRandRange(0.0f, 1000.0f), FMath::FRandRange(0.0f, 1000.0f), FMath::FRandRange(0.0f, 1000.0f));
 	PreferredHeight = FMath::FRandRange(HeightAbovePlayer.X, HeightAbovePlayer.Y);
 	NextDartTime = SpawnTime + FMath::FRandRange(DartInterval.X, DartInterval.Y);
+	NextAttackTime = SpawnTime + FMath::FRandRange(AttackInterval.X, AttackInterval.Y);
 
 	// a cube tumbles all the time, a skull only when something hits it
 	BaseSpin = bFacePlayer ? FRotator::ZeroRotator : FRotator(FMath::FRandRange(-60.0f, 60.0f), FMath::FRandRange(-90.0f, 90.0f), FMath::FRandRange(-60.0f, 60.0f));
@@ -132,7 +136,9 @@ void ACubeEnemy::Tick(float DeltaSeconds)
 	// pop in: overshoots a little and settles
 	const float Age = GetWorld()->GetTimeSeconds() - SpawnTime;
 	const float Pop = Age < 0.35f ? FMath::InterpEaseOut(0.01f, 1.0f, Age / 0.35f, 3.0f) * (1.0f + 0.15f * FMath::Sin(Age / 0.35f * PI)) : 1.0f;
-	SetActorScale3D(FVector(Size / 100.0f * Pop));
+	// winding up for an attack it swells, a warning you can read from far away
+	const float Swell = Phase == EAttackPhase::WindUp ? 1.0f + WindUpSwell * FMath::Clamp(PhaseTime / WindUpTime, 0.0f, 1.0f) : 1.0f;
+	SetActorScale3D(FVector(Size / 100.0f * Pop * Swell));
 
 	if (FreezeLeft > 0.0f)
 	{
@@ -156,7 +162,12 @@ void ACubeEnemy::Tick(float DeltaSeconds)
 	}
 	else
 	{
-		Fly(DeltaSeconds);
+		// while it winds up or strikes, the attack steers it
+		if (!UpdateAttack(DeltaSeconds))
+		{
+			Fly(DeltaSeconds);
+		}
+
 		MoveJaw(DeltaSeconds);
 		FlapWings(DeltaSeconds);
 	}
@@ -274,6 +285,274 @@ void ACubeEnemy::Fly(float DeltaSeconds)
 	}
 }
 
+void ACubeEnemy::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// never leave an attacker place taken
+	if (bHoldsAttackSlot)
+	{
+		if (UBloodSubsystem* Blood = GetWorld()->GetSubsystem<UBloodSubsystem>())
+		{
+			Blood->EndAttack();
+		}
+
+		bHoldsAttackSlot = false;
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
+bool ACubeEnemy::CanAttack(const ARecoilCharacter* Player) const
+{
+	if (!Player || Player->IsRunOver() || Player->IsChoosingUpgrade() || PlayerAwayTime > 0.0f)
+	{
+		return false;
+	}
+
+	const FVector Location = GetActorLocation();
+	const FVector Target = Player->GetActorLocation();
+
+	if (FVector::DistSquared(Location, Target) > FMath::Square(AttackRange))
+	{
+		return false;
+	}
+
+	// only from where the player can see it coming: no hits in the back from off screen
+	const FVector Look = Player->GetControlRotation().Vector();
+
+	if (FVector::DotProduct(Look, (Location - Target).GetSafeNormal()) < AttackViewCone)
+	{
+		return false;
+	}
+
+	// only at a player it can see: not through walls and floors
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(SkullSight), false, this);
+	return !GetWorld()->LineTraceSingleByChannel(Hit, Location, Target, ECC_Visibility, Params) || Hit.GetActor() == Player;
+}
+
+void ACubeEnemy::SetPhase(EAttackPhase NewPhase)
+{
+	// the place among the attackers is held through the wind-up and the strike only
+	const bool bAttacking = NewPhase == EAttackPhase::WindUp || NewPhase == EAttackPhase::Strike;
+
+	if (!bAttacking && bHoldsAttackSlot)
+	{
+		if (UBloodSubsystem* Blood = GetWorld()->GetSubsystem<UBloodSubsystem>())
+		{
+			Blood->EndAttack();
+		}
+
+		bHoldsAttackSlot = false;
+	}
+
+	Phase = NewPhase;
+	PhaseTime = 0.0f;
+}
+
+void ACubeEnemy::CancelAttack()
+{
+	if (Phase == EAttackPhase::WindUp || Phase == EAttackPhase::Strike)
+	{
+		SetPartsStencil(EnemyStencil);
+		SetPhase(EAttackPhase::Recover);
+	}
+}
+
+void ACubeEnemy::SetPartsStencil(int32 Stencil)
+{
+	for (UStaticMeshComponent* Part : { Body.Get(), Jaw.Get(), WingRight.Get(), WingLeft.Get() })
+	{
+		Part->SetCustomDepthStencilValue(Stencil);
+	}
+}
+
+void ACubeEnemy::FaceToward(const FVector& Direction, float DeltaSeconds, float Speed)
+{
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Direction.Rotation(), DeltaSeconds, Speed));
+}
+
+bool ACubeEnemy::UpdateAttack(float DeltaSeconds)
+{
+	if (Attack == ESkullAttack::None)
+	{
+		return false;
+	}
+
+	ARecoilCharacter* Player = Cast<ARecoilCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	const float Now = GetWorld()->GetTimeSeconds();
+	PhaseTime += DeltaSeconds;
+
+	switch (Phase)
+	{
+	case EAttackPhase::Cruise:
+	{
+		if (Now < NextAttackTime)
+		{
+			return false;
+		}
+
+		UBloodSubsystem* Blood = GetWorld()->GetSubsystem<UBloodSubsystem>();
+
+		// only a few attack at once: the rest wait their turn a moment and look again
+		if (!CanAttack(Player) || !Blood || !Blood->TryStartAttack())
+		{
+			NextAttackTime = Now + 0.5f;
+			return false;
+		}
+
+		bHoldsAttackSlot = true;
+		SetPhase(EAttackPhase::WindUp);
+
+		if (WindUpSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, WindUpSound, GetActorLocation(), 1.0f, FMath::FRandRange(0.9f, 1.1f));
+		}
+
+		return true;
+	}
+
+	case EAttackPhase::WindUp:
+	{
+		if (!Player || Player->IsRunOver())
+		{
+			CancelAttack();
+			return false;
+		}
+
+		const float Alpha = FMath::Clamp(PhaseTime / WindUpTime, 0.0f, 1.0f);
+		const FVector ToPlayer = (Player->GetActorLocation() - GetActorLocation()).GetSafeNormal();
+
+		// it stops wandering and stares; a rammer pulls back first, like a fist
+		const FVector Want = Attack == ESkullAttack::Ram ? -ToPlayer * RamPullBack : FVector::ZeroVector;
+		Velocity = FMath::VInterpTo(Velocity, Want, DeltaSeconds, 6.0f);
+
+		// and trembles, harder toward the end
+		FHitResult Hit;
+		AddActorWorldOffset(Velocity * DeltaSeconds + FMath::VRand() * Size * 0.05f * Alpha, true, &Hit);
+		FaceToward(ToPlayer, DeltaSeconds, 12.0f);
+
+		// blinks in the warning colour, faster and faster
+		const float Blink = FMath::Fmod(PhaseTime * (5.0f + 15.0f * Alpha), 1.0f);
+		SetPartsStencil(Blink < 0.5f ? WarnStencil : EnemyStencil);
+
+		// a spitter opens its jaw wide, a rammer grinds its teeth
+		Scream = FMath::Max(Scream, Attack == ESkullAttack::Spit ? FMath::Min(Alpha * 1.5f, 1.0f) : 0.35f);
+
+		if (PhaseTime < WindUpTime)
+		{
+			return true;
+		}
+
+		SetPartsStencil(EnemyStencil);
+
+		if (StrikeSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, StrikeSound, GetActorLocation(), 1.0f, FMath::FRandRange(0.9f, 1.1f));
+		}
+
+		if (Attack == ESkullAttack::Ram)
+		{
+			// the charge goes where the player is about to be, and doesn't turn after that
+			const FVector Aim = Player->GetActorLocation() + Player->GetVelocity() * RamLead;
+			StrikeDirection = (Aim - GetActorLocation()).GetSafeNormal();
+			SetPhase(EAttackPhase::Strike);
+		}
+		else
+		{
+			SpitClot(Player);
+			SetPhase(EAttackPhase::Recover);
+		}
+
+		return true;
+	}
+
+	case EAttackPhase::Strike:
+	{
+		const FVector From = GetActorLocation();
+		Velocity = StrikeDirection * RamSpeed;
+
+		FHitResult Hit;
+		AddActorWorldOffset(Velocity * DeltaSeconds, true, &Hit);
+		FaceToward(StrikeDirection, DeltaSeconds, 20.0f);
+
+		// got the player: bumped into it, or passed close enough this frame
+		if (Player && !Player->IsRunOver())
+		{
+			const float Reach = Size * 0.5f + Player->GetCapsuleComponent()->GetScaledCapsuleRadius() + 20.0f;
+
+			if (Hit.GetActor() == Player || FMath::PointDistToSegment(Player->GetActorLocation(), From, GetActorLocation()) < Reach)
+			{
+				UGameplayStatics::ApplyDamage(Player, 1.0f, nullptr, this, nullptr);
+
+				// and bounces off
+				Velocity = -StrikeDirection * 700.0f + FVector(0.0f, 0.0f, 200.0f);
+				Spin += FRotator(FMath::FRandRange(-300.0f, 300.0f), FMath::FRandRange(-300.0f, 300.0f), 0.0f);
+				SetPhase(EAttackPhase::Recover);
+				return true;
+			}
+		}
+
+		// missed into a wall: a dazed bounce
+		if (Hit.bBlockingHit)
+		{
+			Velocity = Velocity.MirrorByVector(Hit.ImpactNormal) * 0.35f;
+			Spin += FRotator(FMath::FRandRange(-400.0f, 400.0f), FMath::FRandRange(-400.0f, 400.0f), FMath::FRandRange(-400.0f, 400.0f));
+			Scream = 1.0f;
+			SetPhase(EAttackPhase::Recover);
+		}
+		else if (PhaseTime >= RamTime)
+		{
+			SetPhase(EAttackPhase::Recover);
+		}
+
+		return true;
+	}
+
+	case EAttackPhase::Recover:
+	{
+		if (PhaseTime >= RecoverTime)
+		{
+			SetPhase(EAttackPhase::Cruise);
+			NextAttackTime = Now + FMath::FRandRange(AttackInterval.X, AttackInterval.Y);
+		}
+
+		return false;
+	}
+	}
+
+	return false;
+}
+
+void ACubeEnemy::SpitClot(const ARecoilCharacter* Player)
+{
+	Scream = 1.0f;
+
+	if (!ClotClass || !Player)
+	{
+		return;
+	}
+
+	// out of the mouth, toward where the player is going, a bit high so the sag brings it down on target
+	const FVector Mouth = GetActorLocation() + GetActorForwardVector() * Size * 0.45f;
+	const FVector Aim = Player->GetActorLocation() + Player->GetVelocity() * SpitLead;
+	const FVector Direction = (Aim - Mouth).GetSafeNormal();
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	ABloodClot* Clot = GetWorld()->SpawnActor<ABloodClot>(ClotClass, Mouth, Direction.Rotation(), SpawnParams);
+
+	if (Clot)
+	{
+		const float FlightTime = FVector::Dist(Aim, Mouth) / FMath::Max(SpitSpeed, 1.0f);
+		Clot->Launch(Direction * SpitSpeed + FVector(0.0f, 0.0f, 0.5f * Clot->GetGravity() * FlightTime));
+	}
+
+	// the spit kicks it back
+	Velocity = -Direction * 350.0f;
+}
+
 void ACubeEnemy::SetHome(ATowerZone* Zone, const FVector& Point)
 {
 	HomeZone = Zone;
@@ -303,6 +582,9 @@ void ACubeEnemy::Freeze(float Duration)
 	{
 		return;
 	}
+
+	// no attacking from inside a block of ice
+	CancelAttack();
 
 	// the ice puts the fire out
 	BurnLeft = 0.0f;
@@ -496,6 +778,12 @@ void ACubeEnemy::Bleed(const FHitResult& Hit, const FVector& ShotDirection)
 	Flash = 1.0f;
 	Scream = 1.0f;
 
+	// shot while winding up: the attack is knocked out of it
+	if (Phase == EAttackPhase::WindUp)
+	{
+		CancelAttack();
+	}
+
 	if (Blood)
 	{
 		// a wound on the cube where the pellet went in
@@ -530,6 +818,7 @@ void ACubeEnemy::Bleed(const FHitResult& Hit, const FVector& ShotDirection)
 
 void ACubeEnemy::Die(const FVector& ShotDirection)
 {
+	CancelAttack();
 	bDead = true;
 
 	UWorld* World = GetWorld();
