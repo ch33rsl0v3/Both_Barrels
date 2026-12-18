@@ -121,6 +121,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0))
 	float BlastDamage = 6.0f;
 
+	/** Rocket jump: bursts close to you throw you away from them, this hard at point blank */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
+	float BlastSelfPush = 600.0f;
+
+	/** How far bursts reach you, in blast radii: you feel them further than the enemies do */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 1))
+	float BlastSelfReach = 2.5f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades")
 	TObjectPtr<UNiagaraSystem> BlastEffect;
 
@@ -347,8 +355,8 @@ protected:
 	/** Where the tracers start: the muzzle as the player sees it, or the eye if the gun has no muzzle */
 	FVector GetMuzzleLocation(const FVector& Fallback) const;
 
-	/** Explosive shot: bursts at the points where the pellets landed, close ones merged. Returns the push they give the shooter */
-	void Blast(const TArray<FVector>& Points, AController* Controller);
+	/** Explosive shot: bursts at the points where the pellets landed, close ones merged; the ones close to us throw us (rocket jump) */
+	FVector Blast(const TArray<FVector>& Points, AController* Controller);
 
 	/** Chain lightning: from every skull in Struck a bolt jumps on to the nearest unhurt skull, ChainJumps times */
 	void ChainLightning(TArray<AActor*> Struck, AController* Controller);

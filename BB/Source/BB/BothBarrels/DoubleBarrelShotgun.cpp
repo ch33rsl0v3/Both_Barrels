@@ -6,6 +6,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "Components/PrimitiveComponent.h"
@@ -232,7 +233,7 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 		}
 	}
 
-	Blast(BlastPoints, Controller);
+	const FVector BlastPush = Blast(BlastPoints, Controller);
 
 	// fire and ice: once per skull or creature per shot, however many pellets it took
 	if (BurnDamage > 0.0f || FreezeChance > 0.0f)
@@ -302,6 +303,22 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 
 	// the holder turns this into movement
 	WeaponOwner->AddWeaponRecoil(RecoilPerBarrel * Fired);
+
+	// rocket jump on top of the recoil. The recoil is a launch waiting for the next move: a second launch would
+	// replace it, so the push is added to the waiting one
+	if (ACharacter* Shooter = Cast<ACharacter>(GetOwner()); Shooter && !BlastPush.IsNearlyZero())
+	{
+		UCharacterMovementComponent* Movement = Shooter->GetCharacterMovement();
+
+		if (Movement && !Movement->PendingLaunchVelocity.IsZero())
+		{
+			Movement->PendingLaunchVelocity += BlastPush;
+		}
+		else
+		{
+			Shooter->LaunchCharacter(BlastPush, false, false);
+		}
+	}
 
 	// AI can hear the shot
 	MakeNoise(ShotLoudness, PawnOwner, PawnOwner->GetActorLocation(), ShotNoiseRange, NoiseOwnerTag);
@@ -510,11 +527,11 @@ void ADoubleBarrelShotgun::ChainLightning(TArray<AActor*> Struck, AController* C
 	}
 }
 
-void ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* Controller)
+FVector ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* Controller)
 {
 	if (Points.Num() == 0 || BlastRadius <= 0.0f)
 	{
-		return;
+		return FVector::ZeroVector;
 	}
 
 	// the eye gets every pellet's own little fireball...
@@ -550,6 +567,10 @@ void ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* Con
 		}
 	}
 
+	ACharacter* Shooter = Cast<ACharacter>(GetOwner());
+	const float SelfReach = BlastRadius * BlastSelfReach;
+	FVector Push = FVector::ZeroVector;
+
 	for (const FBurst& Burst : Bursts)
 	{
 		// a merged burst hurts as much as its pellets would apart, and reaches a little further
@@ -566,6 +587,18 @@ void ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* Con
 		{
 			GetWorld()->SpawnActor<AActor>(BlastSmokeClass, Burst.Center, FRotator::ZeroRotator);
 		}
+
+		// rocket jump: it throws us too, hard up close, nothing at the edge of the reach. Big bursts a bit harder
+		if (Shooter && BlastSelfPush > 0.0f)
+		{
+			const FVector Away = Shooter->GetActorLocation() - Burst.Center;
+			const float Distance = Away.Size();
+
+			if (Distance < SelfReach)
+			{
+				Push += Away.GetSafeNormal() * BlastSelfPush * (1.0f - Distance / SelfReach) * FMath::Min(FMath::Sqrt(static_cast<float>(Burst.Count)), 2.0f);
+			}
+		}
 	}
 
 	// one bang per shot is enough for the ear
@@ -573,6 +606,9 @@ void ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* Con
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, BlastSound, Bursts[0].Center, FMath::Min(0.5f + 0.1f * Bursts.Num(), 1.2f), FMath::FRandRange(0.9f, 1.1f));
 	}
+
+	// a shot into a corner makes several bursts: together they still throw no harder than one big one
+	return Push.GetClampedToMaxSize(BlastSelfPush * 2.0f);
 }
 
 void ADoubleBarrelShotgun::StartReload()

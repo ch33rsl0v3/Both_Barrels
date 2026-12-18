@@ -376,6 +376,9 @@ protected:
 
 	void StartEntrance();
 
+	/** The entrance as a tiny cut scene, on real time: the world slows, the view leans to the window. The player keeps control */
+	void UpdateEntranceShot(ARecoilCharacter* Player);
+
 	void StartAttack();
 
 	void DoFan();
@@ -463,4 +466,10 @@ protected:
 	TArray<TObjectPtr<ATowerZone>> HeldZones;
 
 	bool bEntered = false;
+
+	/** Real time the entrance began, -1 when no entrance shot is running */
+	double EntranceShotStart = -1.0;
+
+	/** Where the view leans during the entrance: the burst window */
+	FVector FocusPoint = FVector::ZeroVector;
 };

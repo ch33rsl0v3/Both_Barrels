@@ -61,21 +61,24 @@ void UCreatureEffects::Freeze(float Duration)
 		return;
 	}
 
+	// already frozen: more ice doesn't make it last longer. Just thawed: the ice doesn't take yet
+	if (FreezeLeft > 0.0f || GetWorld()->GetTimeSeconds() < ImmuneUntil)
+	{
+		return;
+	}
+
 	// the ice puts the fire out
 	BurnLeft = 0.0f;
 	BurnDamage = 0.0f;
 
-	if (FreezeLeft <= 0.0f)
-	{
-		SetFrozenLook(true);
+	SetFrozenLook(true);
 
-		if (FreezeSound)
-		{
-			UGameplayStatics::PlaySoundAtLocation(this, FreezeSound, GetStrikePoint(), 0.9f, FMath::FRandRange(0.9f, 1.1f));
-		}
+	if (FreezeSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, FreezeSound, GetStrikePoint(), 0.9f, FMath::FRandRange(0.9f, 1.1f));
 	}
 
-	FreezeLeft = FMath::Max(FreezeLeft, Duration);
+	FreezeLeft = Duration;
 	SetComponentTickEnabled(true);
 }
 
@@ -201,6 +204,7 @@ void UCreatureEffects::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 		if (FreezeLeft <= 0.0f)
 		{
 			FreezeLeft = 0.0f;
+			ImmuneUntil = GetWorld()->GetTimeSeconds() + ThawImmunity;
 			SetFrozenLook(false);
 
 			if (ThawSound)

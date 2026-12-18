@@ -51,6 +51,10 @@ public:
 	UPROPERTY(EditAnywhere, Category="Effects|Ice", meta = (ClampMin = 0))
 	float FreezeScale = 1.0f;
 
+	/** After a thaw it can't be frozen again for this long, so frost shells can't keep a boss on ice the whole fight */
+	UPROPERTY(EditAnywhere, Category="Effects|Ice", meta = (ClampMin = 0, Units = "s"))
+	float ThawImmunity = 0.0f;
+
 	/** The style filter paints this stencil as ice */
 	UPROPERTY(EditAnywhere, Category="Effects|Ice")
 	int32 IceStencil = 8;
@@ -124,6 +128,7 @@ protected:
 	TWeakObjectPtr<AController> BurnedBy;
 
 	float FreezeLeft = 0.0f;
+	float ImmuneUntil = -1.0f;
 
 	bool bReachable = true;
 };

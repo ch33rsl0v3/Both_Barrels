@@ -567,6 +567,15 @@ void ACubeEnemy::SetHome(ATowerZone* Zone, const FVector& Point)
 {
 	HomeZone = Zone;
 	HomePoint = Point;
+
+	// a higher floor sends tougher skulls that bleed more: climbing pays better than farming the bottom.
+	// Set once, right after the spawn, before anything hit it
+	if (Zone && !bDead && Health == MaxHealth)
+	{
+		MaxHealth *= Zone->GetHealthScale();
+		Health = MaxHealth;
+		BloodValue *= Zone->GetHealthScale();
+	}
 }
 
 void ACubeEnemy::Ignite(float DamagePerSecond, float Duration, AController* By)

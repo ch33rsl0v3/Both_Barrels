@@ -4,6 +4,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/Image.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -20,12 +21,30 @@ namespace TitleLook
 	constexpr float HoldTime = 2.4f;
 	constexpr float OutTime = 0.9f;
 	constexpr float Drop = 40.0f;
+
+	// the film bars: part of the screen height each, they slide in and out a bit slower than the name
+	constexpr float BarHeight = 0.09f;
+	constexpr float BarOutStart = 1.6f;
 }
 
 void UBossTitle::Open(const FMenuArt& Art, const FText& Name)
 {
 	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Root"));
 	WidgetTree->RootWidget = Root;
+
+	// the bars first, so the name is drawn over them
+	auto MakeBar = [this, Root](float Top)
+	{
+		UImage* Bar = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+		Bar->SetColorAndOpacity(TitleLook::Ink);
+		UCanvasPanelSlot* BarSlot = Root->AddChildToCanvas(Bar);
+		BarSlot->SetAnchors(FAnchors(0.0f, Top, 1.0f, Top + TitleLook::BarHeight));
+		BarSlot->SetOffsets(FMargin(0.0f));
+		return Bar;
+	};
+
+	TopBar = MakeBar(0.0f);
+	BottomBar = MakeBar(1.0f - TitleLook::BarHeight);
 
 	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	UCanvasPanelSlot* ColumnSlot = Root->AddChildToCanvas(Column);
@@ -60,7 +79,8 @@ void UBossTitle::Open(const FMenuArt& Art, const FText& Name)
 	Column->AddChildToVerticalBox(Line)->SetHorizontalAlignment(HAlign_Center);
 	Column->AddChildToVerticalBox(Title)->SetHorizontalAlignment(HAlign_Center);
 
-	SetRenderOpacity(0.0f);
+	Title->SetRenderOpacity(0.0f);
+	Line->SetRenderOpacity(0.0f);
 	SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 
@@ -74,11 +94,34 @@ void UBossTitle::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 
 	const float In = FMath::Clamp(Age / InTime, 0.0f, 1.0f);
 	const float Out = FMath::Clamp((Age - InTime - HoldTime) / OutTime, 0.0f, 1.0f);
-	SetRenderOpacity(In * (1.0f - Out));
+	const float TextOpacity = In * (1.0f - Out);
+	SetRenderOpacity(1.0f);
 
 	if (Title)
 	{
 		Title->SetRenderTranslation(FVector2D(0.0f, -Drop * (1.0f - FMath::InterpEaseOut(0.0f, 1.0f, In, 3.0f))));
+		Title->SetRenderOpacity(TextOpacity);
+	}
+
+	if (Line)
+	{
+		Line->SetRenderOpacity(TextOpacity);
+	}
+
+	// the bars slide in from the edges and leave before the name does, when the fight is already on
+	const float BarIn = FMath::InterpEaseOut(0.0f, 1.0f, In, 2.0f);
+	const float BarOut = FMath::InterpEaseIn(0.0f, 1.0f, FMath::Clamp((Age - BarOutStart) / 0.6f, 0.0f, 1.0f), 2.0f);
+	const float Shown = BarIn * (1.0f - BarOut);
+	const float Height = MyGeometry.GetLocalSize().Y * TitleLook::BarHeight;
+
+	if (TopBar)
+	{
+		TopBar->SetRenderTranslation(FVector2D(0.0f, -Height * (1.0f - Shown)));
+	}
+
+	if (BottomBar)
+	{
+		BottomBar->SetRenderTranslation(FVector2D(0.0f, Height * (1.0f - Shown)));
 	}
 
 	if (Out >= 1.0f)

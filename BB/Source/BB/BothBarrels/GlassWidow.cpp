@@ -14,6 +14,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/App.h"
 #include "NiagaraFunctionLibrary.h"
 
 namespace WidowFeel
@@ -21,6 +22,13 @@ namespace WidowFeel
 	// coming out of the window: it pushes through the wall into the shaft
 	constexpr float EntranceTime = 1.2f;
 	constexpr float ScreechDelay = 0.35f;
+
+	// the entrance shot, in real seconds: slow, then back to speed; the view leans to the window for the first part
+	constexpr float ShotSlow = 0.35f;
+	constexpr float ShotHold = 0.8f;
+	constexpr float ShotRamp = 0.6f;
+	constexpr float ShotLean = 1.1f;
+	constexpr float LeanSpeed = 5.0f;
 
 	// falling down the shaft when it dies
 	constexpr float FallGravity = 1800.0f;
@@ -68,6 +76,7 @@ AGlassWidow::AGlassWidow()
 	Effects = CreateDefaultSubobject<UCreatureEffects>(TEXT("Effects"));
 	Effects->bEnemy = true;
 	Effects->FreezeScale = 0.5f;
+	Effects->ThawImmunity = 5.0f;
 
 	for (int32 Leg = 0; Leg < 8; ++Leg)
 	{
@@ -461,6 +470,8 @@ void AGlassWidow::Tick(float DeltaSeconds)
 	ARecoilCharacter* Player = GetPlayer();
 	const bool bPlayerHere = IsPlayerOnFloor(Player);
 
+	UpdateEntranceShot(Player);
+
 	switch (State)
 	{
 	case EWidowState::Dormant:
@@ -709,6 +720,12 @@ void AGlassWidow::StartEntrance()
 		Play(WindowSound, Point + FVector(0.0f, 0.0f, NestHeight), LoudVolume * 1.5f, 0.0f);
 	}
 
+	// the player is usually looking down at the floor they shoot: the entrance must not happen behind their back
+	FVector Point, Normal;
+	WallAt(NestPhi, GetActorLocation().Z, Point, Normal);
+	FocusPoint = Point + Normal * 200.0f;
+	EntranceShotStart = FPlatformTime::Seconds();
+
 	HoldZones(true);
 
 	if (ARecoilCharacter* Player = GetPlayer())
@@ -718,6 +735,48 @@ void AGlassWidow::StartEntrance()
 			UBossTitle* Title = CreateWidget<UBossTitle>(PlayerController, UBossTitle::StaticClass());
 			Title->Open(Player->GetMenuArt(), BossName);
 			Title->AddToViewport(5);
+		}
+	}
+}
+
+void AGlassWidow::UpdateEntranceShot(ARecoilCharacter* Player)
+{
+	using namespace WidowFeel;
+
+	if (EntranceShotStart < 0.0)
+	{
+		return;
+	}
+
+	const float Since = static_cast<float>(FPlatformTime::Seconds() - EntranceShotStart);
+	const bool bRunOver = !Player || Player->IsRunOver();
+
+	// done, or the player died (the death slow motion owns the clock then)
+	if (Since >= ShotHold + ShotRamp || bRunOver)
+	{
+		EntranceShotStart = -1.0;
+
+		if (!bRunOver)
+		{
+			UGameplayStatics::SetGlobalTimeDilation(this, 1.0f);
+		}
+
+		return;
+	}
+
+	// set every frame: a hit stop in the middle would otherwise snap the world back to full speed
+	const float Ramp = FMath::Clamp((Since - ShotHold) / ShotRamp, 0.0f, 1.0f);
+	UGameplayStatics::SetGlobalTimeDilation(this, FMath::Lerp(ShotSlow, 1.0f, FMath::InterpEaseIn(0.0f, 1.0f, Ramp, 2.0f)));
+
+	// the view leans to the window, softly: the mouse still turns it, it just gets pulled
+	if (Since < ShotLean && !Player->IsChoosingUpgrade())
+	{
+		if (AController* Controller = Player->GetController())
+		{
+			const FRotator Current = Controller->GetControlRotation();
+			const FRotator Wanted = (FocusPoint - Player->GetPawnViewLocation()).Rotation();
+			const float Pull = LeanSpeed * (1.0f - Since / ShotLean);
+			Controller->SetControlRotation(FMath::RInterpTo(Current, FRotator(Wanted.Pitch, Wanted.Yaw, Current.Roll), FApp::GetDeltaTime(), Pull));
 		}
 	}
 }

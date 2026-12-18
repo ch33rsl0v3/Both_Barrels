@@ -57,7 +57,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Zone", meta = (Units = "cm"))
 	FVector2D SpawnDistance = FVector2D(900.0f, 2500.0f);
 
+	/** Skulls sent from this floor have this much more health: higher up they take more lead */
+	UPROPERTY(EditAnywhere, Category="Zone", meta = (ClampMin = 0.1))
+	float HealthScale = 1.0f;
+
 public:
+
+	float GetHealthScale() const { return HealthScale; }
 
 	ATowerZone();
 
