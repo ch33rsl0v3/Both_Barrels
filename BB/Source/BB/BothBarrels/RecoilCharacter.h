@@ -23,7 +23,7 @@ class USoundClass;
 class USoundMix;
 class UCameraShakeBase;
 class UDeathScreen;
-class AHeartPickup;
+class AFlamePickup;
 
 /** One rust stain growing out of a kill */
 struct FRustSpot
@@ -304,7 +304,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Life")
 	TObjectPtr<USoundBase> CandleOutSound;
 
-	/** A heart lights a candle */
+	/** A loose flame lights a candle */
 	UPROPERTY(EditAnywhere, Category="Life")
 	TObjectPtr<USoundBase> RelightSound;
 
@@ -323,21 +323,21 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Life", meta = (ClampMin = 0, Units = "Seconds"))
 	float DeathScreenDelay = 1.0f;
 
-	/** What kills drop to heal you */
-	UPROPERTY(EditAnywhere, Category="Life|Hearts")
-	TSubclassOf<AHeartPickup> HeartClass;
+	/** What kills drop to heal you: a loose flame that lights a candle */
+	UPROPERTY(EditAnywhere, Category="Life|Flames")
+	TSubclassOf<AFlamePickup> FlameClass;
 
-	/** Chance a kill drops a heart */
-	UPROPERTY(EditAnywhere, Category="Life|Hearts", meta = (ClampMin = 0, ClampMax = 1))
-	float HeartDropChance = 0.08f;
+	/** Chance a kill drops a flame */
+	UPROPERTY(EditAnywhere, Category="Life|Flames", meta = (ClampMin = 0, ClampMax = 1))
+	float FlameDropChance = 0.08f;
 
 	/** ...times this while only one candle burns */
-	UPROPERTY(EditAnywhere, Category="Life|Hearts", meta = (ClampMin = 1))
+	UPROPERTY(EditAnywhere, Category="Life|Flames", meta = (ClampMin = 1))
 	float LastCandleDropScale = 3.0f;
 
-	/** A heart taken with every candle burning gives this much blood instead */
-	UPROPERTY(EditAnywhere, Category="Life|Hearts", meta = (ClampMin = 0))
-	float HeartBloodWhenFull = 2.0f;
+	/** A flame taken with every candle burning gives this much blood instead */
+	UPROPERTY(EditAnywhere, Category="Life|Flames", meta = (ClampMin = 0))
+	float FlameBloodWhenFull = 2.0f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCandleHUD> CandleHUD;
@@ -543,8 +543,8 @@ public:
 	UFUNCTION(BlueprintPure, Category="Life")
 	bool IsRunOver() const { return bRunOver; }
 
-	/** A heart was flown into: lights a candle, or gives blood if all of them burn */
-	void PickUpHeart();
+	/** A loose flame was flown into: lights a candle, or gives blood if all of them burn */
+	void PickUpFlame();
 
 	/** Starts the climb again from the bottom: the level loads anew, nothing is kept */
 	void RestartRun();
@@ -553,7 +553,7 @@ public:
 	UFUNCTION(Exec)
 	void Hurt();
 
-	/** Console: Mend (a heart: one candle lit) */
+	/** Console: Mend (a flame: one candle lit) */
 	UFUNCTION(Exec)
 	void Mend();
 
@@ -561,9 +561,9 @@ public:
 	UFUNCTION(Exec)
 	void Snuff();
 
-	/** Console: Heart (drops a heart 4 m in front of you) */
+	/** Console: Flame (drops a loose flame 4 m in front of you) */
 	UFUNCTION(Exec)
-	void Heart();
+	void Flame();
 
 	/** Gecko: a wall hit in flight sticks */
 	virtual void NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UPrimitiveComponent* OtherComp, bool bSelfMoved, FVector HitLocation, FVector HitNormal, FVector NormalImpulse, const FHitResult& Hit) override;
@@ -582,7 +582,7 @@ protected:
 
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	/** A kill happened: counts it, maybe drops a heart, and in rust paint mode starts a rust stain there */
+	/** A kill happened: counts it, maybe drops a flame, and in rust paint mode starts a rust stain there */
 	void OnGoreKill(const FVector& Location, float Size);
 
 	/** Puts the candles on screen once a player controls us */

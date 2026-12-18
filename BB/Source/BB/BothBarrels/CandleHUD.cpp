@@ -54,7 +54,7 @@ void UCandleHUD::Setup(const FCandleArt& InArt, int32 InLit)
 	Flash = AddFullScreen(nullptr, FLinearColor(1.0f, 0.97f, 0.9f, 1.0f));
 	Flash->SetRenderOpacity(0.0f);
 
-	// the candle canvas stands on the thermometer: bottom middle of the screen, moved left onto the bulb
+	// the candle canvas stands on the thermometer: bottom middle of the screen, moved left onto the start of the tube
 	Group = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Candles"));
 	Group->SetVisibility(ESlateVisibility::HitTestInvisible);
 
@@ -70,7 +70,10 @@ void UCandleHUD::Setup(const FCandleArt& InArt, int32 InLit)
 		AddLayer(Candle);
 	}
 
-	AddLayer(Art.Holder);
+	if (Art.Holder)
+	{
+		AddLayer(Art.Holder);
+	}
 
 	for (int32 Index = 0; Index < Count; ++Index)
 	{

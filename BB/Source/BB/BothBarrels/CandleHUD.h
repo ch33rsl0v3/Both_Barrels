@@ -20,7 +20,7 @@ struct FCandleArt
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Candles")
 	TArray<TObjectPtr<UTexture2D>> Candles;
 
-	/** The iron holder with its cups, drawn over the candle bottoms */
+	/** Optional iron holder with cups, drawn over the candle bottoms. Empty = the candles stand right on the thermometer */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Candles")
 	TObjectPtr<UTexture2D> Holder;
 
@@ -44,9 +44,9 @@ struct FCandleArt
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Candles")
 	FVector2D GroupSize = FVector2D(180.0f, 210.0f);
 
-	/** Bottom middle of the candle canvas, from the bottom middle of the screen: on the thermometer's bulb */
+	/** Bottom middle of the candle canvas, from the bottom middle of the screen: standing on the tube, just right of the bulb */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Candles")
-	FVector2D GroupPosition = FVector2D(-210.0f, -94.0f);
+	FVector2D GroupPosition = FVector2D(-150.0f, -86.0f);
 
 	/** Full screen cracks, one per corner: bottom left, top right, top left, bottom right */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hurt")
@@ -59,7 +59,7 @@ struct FCandleArt
 
 /**
  *  Life as candles standing on the blood thermometer. A hit blows one out (smoke, an ember on the wick)
- *  and cracks the screen for a moment from the side the hit came from. A heart lights one again.
+ *  and cracks the screen for a moment from the side the hit came from. A loose flame lights one again.
  *  Built in C++ like the thermometer, no widget blueprint.
  */
 UCLASS()

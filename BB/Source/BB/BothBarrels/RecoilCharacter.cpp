@@ -28,7 +28,7 @@
 #include "Sound/SoundClass.h"
 #include "Sound/SoundMix.h"
 #include "DeathScreen.h"
-#include "HeartPickup.h"
+#include "FlamePickup.h"
 #include "Camera/CameraShakeBase.h"
 #include "Engine/DamageEvents.h"
 
@@ -541,16 +541,16 @@ void ARecoilCharacter::OnGoreKill(const FVector& Location, float Size)
 {
 	++Kills;
 
-	// now and then a kill leaves a heart behind, more often when only one candle burns
-	if (HeartClass && !bRunOver)
+	// now and then a kill leaves a loose flame behind, more often when only one candle burns
+	if (FlameClass && !bRunOver)
 	{
-		const float Chance = HeartDropChance * (Candles == 1 ? LastCandleDropScale : 1.0f);
+		const float Chance = FlameDropChance * (Candles == 1 ? LastCandleDropScale : 1.0f);
 
 		if (FMath::FRand() < Chance)
 		{
 			FActorSpawnParameters SpawnParams;
 			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-			GetWorld()->SpawnActor<AHeartPickup>(HeartClass, Location, FRotator::ZeroRotator, SpawnParams);
+			GetWorld()->SpawnActor<AFlamePickup>(FlameClass, Location, FRotator::ZeroRotator, SpawnParams);
 		}
 	}
 
@@ -1225,7 +1225,7 @@ void ARecoilCharacter::RestartRun()
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this, true)));
 }
 
-void ARecoilCharacter::PickUpHeart()
+void ARecoilCharacter::PickUpFlame()
 {
 	if (bRunOver)
 	{
@@ -1248,8 +1248,8 @@ void ARecoilCharacter::PickUpHeart()
 	}
 	else
 	{
-		// every candle burns already: the heart is just blood
-		EarnBlood(HeartBloodWhenFull);
+		// every candle burns already: the flame is turned into blood
+		EarnBlood(FlameBloodWhenFull);
 	}
 }
 
@@ -1261,7 +1261,7 @@ void ARecoilCharacter::Hurt()
 
 void ARecoilCharacter::Mend()
 {
-	PickUpHeart();
+	PickUpFlame();
 }
 
 void ARecoilCharacter::Snuff()
@@ -1270,9 +1270,9 @@ void ARecoilCharacter::Snuff()
 	Hurt();
 }
 
-void ARecoilCharacter::Heart()
+void ARecoilCharacter::Flame()
 {
-	if (!HeartClass)
+	if (!FlameClass)
 	{
 		return;
 	}
@@ -1281,5 +1281,5 @@ void ARecoilCharacter::Heart()
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
 	const FVector Where = GetFirstPersonCameraComponent()->GetComponentLocation() + GetControlRotation().Vector() * 400.0f;
-	GetWorld()->SpawnActor<AHeartPickup>(HeartClass, Where, FRotator::ZeroRotator, SpawnParams);
+	GetWorld()->SpawnActor<AFlamePickup>(FlameClass, Where, FRotator::ZeroRotator, SpawnParams);
 }

@@ -1,6 +1,6 @@
 // Both Barrels
 
-#include "HeartPickup.h"
+#include "FlamePickup.h"
 #include "RecoilCharacter.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SphereComponent.h"
@@ -12,7 +12,7 @@
 #include "NiagaraFunctionLibrary.h"
 #include "UObject/ConstructorHelpers.h"
 
-AHeartPickup::AHeartPickup()
+AFlamePickup::AFlamePickup()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
@@ -32,7 +32,7 @@ AHeartPickup::AHeartPickup()
 	Sprite->SetCastShadow(false);
 }
 
-void AHeartPickup::BeginPlay()
+void AFlamePickup::BeginPlay()
 {
 	Super::BeginPlay();
 
@@ -52,7 +52,7 @@ void AHeartPickup::BeginPlay()
 	Velocity = FVector(FMath::FRandRange(-0.3f, 0.3f), FMath::FRandRange(-0.3f, 0.3f), 1.0f).GetSafeNormal() * PopSpeed;
 }
 
-void AHeartPickup::Tick(float DeltaSeconds)
+void AFlamePickup::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
@@ -108,14 +108,12 @@ void AHeartPickup::Tick(float DeltaSeconds)
 		Sprite->SetWorldRotation(FRotationMatrix::MakeFromZY(ToCamera, -Up).Rotator());
 	}
 
-	// a double thump: lub-dub, then a rest
-	const float Phase = FMath::Fmod(Age * BeatRate, 1.0f);
-	const float Thump = FMath::Max(FMath::Exp(-Phase * 18.0f), 0.6f * FMath::Exp(-FMath::Abs(Phase - 0.18f) * 30.0f));
-	const float Scale = SpriteSize / 100.0f * (1.0f + 0.18f * Thump);
-	Sprite->SetRelativeScale3D(FVector(Scale));
+	// it flickers: a little breathing in size, and the drawn lines boil
+	const float Flicker = 0.06f * FMath::Sin(Age * 17.0f) + 0.04f * FMath::Sin(Age * 29.0f + 1.3f);
+	Sprite->SetRelativeScale3D(FVector(SpriteSize / 100.0f * (1.0f + Flicker)));
 	Sprite->SetRelativeLocation(Bob);
 
-	const int32 Frame = Thump > 0.4f ? 1 : 0;
+	const int32 Frame = Frames.Num() > 0 ? FMath::FloorToInt(Age / FrameTime) % Frames.Num() : -1;
 
 	if (SpriteInstance && Frame != ShownFrame && Frames.IsValidIndex(Frame))
 	{
@@ -128,11 +126,11 @@ void AHeartPickup::Tick(float DeltaSeconds)
 	Sprite->SetVisibility(Left > 2.0f || FMath::Fmod(Left * (6.0f + (2.0f - Left) * 5.0f), 1.0f) > 0.35f);
 }
 
-void AHeartPickup::Take(ARecoilCharacter* Player)
+void AFlamePickup::Take(ARecoilCharacter* Player)
 {
 	bTaken = true;
 
-	Player->PickUpHeart();
+	Player->PickUpFlame();
 
 	if (TakeSound)
 	{
