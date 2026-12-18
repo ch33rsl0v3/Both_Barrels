@@ -184,7 +184,7 @@ void AGlassWidow::BeginPlay()
 
 	// behind its window it can't be seen or shot
 	SetActorHiddenInGame(true);
-	SetActorEnableCollision(false);
+	SetBodyShootable(false);
 	WebBlock->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	Web->SetHiddenInGame(false);
 	WindowWeb->SetHiddenInGame(true);
@@ -288,6 +288,26 @@ FVector AGlassWidow::FootTarget(const FTransform& BodyTM, int32 Leg, bool bTucke
 	}
 
 	return Wanted;
+}
+
+void AGlassWidow::SetBodyShootable(bool bShootable)
+{
+	const ECollisionEnabled::Type Mode = bShootable ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision;
+
+	for (UStaticMeshComponent* Part : { Body.Get(), Rose.Get(), Mask.Get() })
+	{
+		Part->SetCollisionEnabled(Mode);
+	}
+
+	for (int32 Leg = 0; Leg < 8; ++Leg)
+	{
+		// a lost leg lies where it fell and stays out of the fight
+		if (!LegLost.IsValidIndex(Leg) || !LegLost[Leg])
+		{
+			Femurs[Leg]->SetCollisionEnabled(Mode);
+			Tibias[Leg]->SetCollisionEnabled(Mode);
+		}
+	}
 }
 
 void AGlassWidow::PlantAllFeet()
@@ -640,7 +660,7 @@ void AGlassWidow::StartEntrance()
 	bEntered = true;
 
 	SetActorHiddenInGame(false);
-	SetActorEnableCollision(true);
+	SetBodyShootable(true);
 	WebBlock->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 
 	// the picture window bursts: the glass is gone, a hole is left
@@ -1020,7 +1040,7 @@ void AGlassWidow::Die()
 	Web->SetHiddenInGame(true);
 	WebBlock->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	SetActorEnableCollision(false);
+	SetBodyShootable(false);
 	HoldZones(false);
 
 	if (ARecoilCharacter* Player = GetPlayer())

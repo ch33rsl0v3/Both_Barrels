@@ -357,6 +357,9 @@ protected:
 	/** Puts all feet where they want to be at once */
 	void PlantAllFeet();
 
+	/** Turns the body's glass on or off for shots. Never the whole actor: the webs must keep blocking */
+	void SetBodyShootable(bool bShootable);
+
 	/** Lays the femur and tibia between root and foot, knee bent away from the wall */
 	void SolveLeg(int32 Leg, const FVector& Root, const FVector& Foot, const FVector& Away);
 
