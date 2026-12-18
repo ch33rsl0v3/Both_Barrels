@@ -44,6 +44,12 @@ public:
 	/** Throws blood from Start along Direction. If it reaches a surface within Reach, a splat lands there. Returns true if it landed */
 	bool SplatAlong(UMaterialInterface* Material, const FVector& Start, const FVector& Direction, float Reach, float Size, const AActor* Ignore);
 
+	/** Most bullet holes in the level at once */
+	int32 MaxHoles = 150;
+
+	/** Counts a new bullet hole. If there are too many, the oldest one fades out */
+	void AddHole(UDecalComponent* Hole);
+
 	/** Counts a new chunk. If there are too many, the oldest one is asked to go */
 	void AddChunk(AActor* Chunk);
 
@@ -67,6 +73,11 @@ public:
 private:
 
 	TArray<TWeakObjectPtr<UDecalComponent>> Splats;
+
+	TArray<TWeakObjectPtr<UDecalComponent>> Holes;
+
+	/** Keeps List under Max: the oldest live decals fade out quickly */
+	static void Evict(TArray<TWeakObjectPtr<UDecalComponent>>& List, int32 Max);
 
 	/** Splats made so far, for the draw order */
 	int32 SplatCount = 0;

@@ -115,6 +115,7 @@ protected:
 	float LightStepSpeed = 200.0f;
 
 	/** The equipped shotgun, if the current weapon is one */
+	UPROPERTY(Transient)
 	TObjectPtr<ADoubleBarrelShotgun> Shotgun;
 
 	/** The look of the whole picture: a post process material with an "Otherworld" parameter, 0 = comic, 1 = rust */
@@ -260,9 +261,8 @@ protected:
 
 	int32 RerollsLeft = 0;
 
-	/** The cards in the windows now, and every card shown on this level so far */
+	/** The cards in the windows now */
 	TArray<int32> CurrentOffer;
-	TArray<int32> ShownThisChoice;
 
 	/** The thermometer: UI material with Fill, Lag, Wave, Phase, Level, Glow */
 	UPROPERTY(EditAnywhere, Category="Level|Thermometer")
@@ -383,9 +383,6 @@ protected:
 
 	// ---------- what the taken upgrades and mutations changed ----------
 
-	/** All recoil is multiplied by this (Long Barrels weaken it) */
-	float RecoilScale = 1.0f;
-
 	bool bBloodLoads = false;
 	bool bGecko = false;
 	bool bBatWings = false;
@@ -401,10 +398,6 @@ protected:
 	/** Gecko: right after jumping off a wall you don't stick again for this long */
 	UPROPERTY(EditAnywhere, Category="Mutations|Gecko", meta = (ClampMin = 0, Units = "Seconds"))
 	float GeckoRestick = 0.3f;
-
-	/** Tallow: one more candle, the fat makes you heavier: gravity grows by this */
-	UPROPERTY(EditAnywhere, Category="Mutations|Tallow", meta = (ClampMin = 0))
-	float TallowGravity = 0.1f;
 
 	/** Bat wings: gravity is multiplied by this */
 	UPROPERTY(EditAnywhere, Category="Mutations|Bat Wings", meta = (ClampMin = 0.1, ClampMax = 1))
@@ -602,6 +595,13 @@ public:
 
 protected:
 
+	/** Landing on a chandelier or a hanging body wakes it up (they sleep while still) */
+	virtual void BaseChange() override;
+
+	/** The velocity on the last frame in the air: what a landing hits with */
+	FVector AirVelocity = FVector::ZeroVector;
+
+
 	virtual void BeginPlay() override;
 
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
@@ -642,7 +642,7 @@ protected:
 	TArray<FCardLook> GetWindowLooks(const TArray<int32>& Offer) const;
 
 	/** The Reroll button picture for this many rerolls left, null when none are left */
-	UTexture2D* GetRerollPicture(int32 Count) const { return RerollPictures.IsValidIndex(Count - 1) ? RerollPictures[Count - 1].Get() : nullptr; }
+	UTexture2D* GetRerollPicture(int32 Count) const { return Count > 0 && RerollPictures.Num() > 0 ? RerollPictures[FMath::Min(Count, RerollPictures.Num()) - 1].Get() : nullptr; }
 
 	/** Does what the card says */
 	void ApplyUpgrade(const FUpgradeCard& Card);

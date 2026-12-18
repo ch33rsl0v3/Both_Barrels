@@ -30,7 +30,9 @@ namespace
 
 ASwingingChandelier::ASwingingChandelier()
 {
+	// a level has a hundred of these, nearly all hanging still: they sleep until something pushes them
 	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
 
 	Pivot = CreateDefaultSubobject<USceneComponent>(TEXT("Pivot"));
 	Pivot->SetMobility(EComponentMobility::Movable);
@@ -87,21 +89,100 @@ void ASwingingChandelier::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	// a long frame would throw it: step in small pieces
-	const float Step = FMath::Min(DeltaSeconds, 1.0f / 30.0f);
+	// a long frame would throw it: step in small pieces, and never lose time (a quarter second at most after a hitch)
+	constexpr float MaxStep = 1.0f / 60.0f;
+
+	for (float Left = FMath::Min(DeltaSeconds, 0.25f); Left > UE_KINDA_SMALL_NUMBER; Left -= MaxStep)
+	{
+		Step(FMath::Min(Left, MaxStep));
+	}
+
+	SetActorRotation(TiltQuat(Angle) * RestRotation);
+	PoseDangles();
+
+	if (IsStill())
+	{
+		// settle exactly at rest and sleep
+		Angle = Speed = FVector2D::ZeroVector;
+		SetActorRotation(RestRotation);
+
+		for (FChandelierDangle& Dangle : Dangles)
+		{
+			Dangle.Angle = Dangle.Speed = FVector2D::ZeroVector;
+		}
+
+		PoseDangles();
+		SetActorTickEnabled(false);
+	}
+}
+
+void ASwingingChandelier::Step(float DeltaSeconds)
+{
 	const float Omega = 2.0f * PI / SwingPeriod;
 
 	// gravity pulls it back under the pivot, the player's weight leans it over
 	FVector2D Accel = -Angle * Omega * Omega - Speed * Damping;
-	FeelPlayer(Step, Accel);
+	FeelPlayer(DeltaSeconds, Accel);
 
-	Speed += Accel * Step;
-	Angle += Speed * Step;
+	Speed += Accel * DeltaSeconds;
+	Angle += Speed * DeltaSeconds;
 	Limit(Angle, Speed, FMath::DegreesToRadians(MaxAngle));
 
-	SetActorRotation(TiltQuat(Angle) * RestRotation);
+	SwingDangles(DeltaSeconds, Accel);
+}
 
-	SwingDangles(Step, Accel);
+bool ASwingingChandelier::IsStill() const
+{
+	// about a hundredth of a degree: nobody can see that
+	constexpr float Rest = 2e-4f;
+
+	if (bPlayerOn || Angle.SizeSquared() > Rest * Rest || Speed.SizeSquared() > Rest * Rest)
+	{
+		return false;
+	}
+
+	for (const FChandelierDangle& Dangle : Dangles)
+	{
+		if (Dangle.Angle.SizeSquared() > Rest * Rest || Dangle.Speed.SizeSquared() > Rest * Rest)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+void ASwingingChandelier::Wake()
+{
+	if (!IsActorTickEnabled())
+	{
+		SetActorTickEnabled(true);
+	}
+}
+
+void ASwingingChandelier::PlayerLanded(const FVector& PlayerVelocity)
+{
+	// asleep it didn't watch the player come in: the landing kick needs the speed of the fall
+	if (!IsActorTickEnabled())
+	{
+		LastPlayerVelocity = PlayerVelocity;
+		bPlayerOn = false;
+	}
+
+	Wake();
+}
+
+ASwingingChandelier* ASwingingChandelier::FindOwning(AActor* Actor)
+{
+	for (AActor* Current = Actor; Current; Current = Current->GetAttachParentActor())
+	{
+		if (ASwingingChandelier* Chandelier = Cast<ASwingingChandelier>(Current))
+		{
+			return Chandelier;
+		}
+	}
+
+	return nullptr;
 }
 
 void ASwingingChandelier::FeelPlayer(float DeltaSeconds, FVector2D& Accel)
@@ -143,9 +224,22 @@ void ASwingingChandelier::SwingDangles(float DeltaSeconds, const FVector2D& Hoop
 {
 	const float Omega = 2.0f * PI / DanglePeriod;
 	const float MaxRadians = FMath::DegreesToRadians(DangleMaxAngle);
-	const FQuat HoopRotation = GetActorQuat();
 
 	for (FChandelierDangle& Dangle : Dangles)
+	{
+		// it lags behind the hoop: when the hoop speeds up one way, the cage swings back the other
+		const FVector2D Accel = -Dangle.Angle * Omega * Omega - Dangle.Speed * DangleDamping - HoopAccel * DangleFollow;
+		Dangle.Speed += Accel * DeltaSeconds;
+		Dangle.Angle += Dangle.Speed * DeltaSeconds;
+		Limit(Dangle.Angle, Dangle.Speed, MaxRadians);
+	}
+}
+
+void ASwingingChandelier::PoseDangles()
+{
+	const FQuat HoopRotation = GetActorQuat();
+
+	for (const FChandelierDangle& Dangle : Dangles)
 	{
 		AActor* Actor = Dangle.Actor.Get();
 
@@ -153,12 +247,6 @@ void ASwingingChandelier::SwingDangles(float DeltaSeconds, const FVector2D& Hoop
 		{
 			continue;
 		}
-
-		// it lags behind the hoop: when the hoop speeds up one way, the cage swings back the other
-		const FVector2D Accel = -Dangle.Angle * Omega * Omega - Dangle.Speed * DangleDamping - HoopAccel * DangleFollow;
-		Dangle.Speed += Accel * DeltaSeconds;
-		Dangle.Angle += Dangle.Speed * DeltaSeconds;
-		Limit(Dangle.Angle, Dangle.Speed, MaxRadians);
 
 		// the tilt is in world axes, the attachment turns with the hoop
 		const FVector LocalAxis = HoopRotation.UnrotateVector(FVector(Dangle.Angle, 0.0f));
@@ -183,6 +271,8 @@ void ASwingingChandelier::Push(const AActor* HitActor, const FVector& At, const 
 	{
 		return;
 	}
+
+	Wake();
 
 	// a pellet at the hoop's depth, square on, adds exactly ShotKick
 	const float Kick = FMath::DegreesToRadians(ShotKick);

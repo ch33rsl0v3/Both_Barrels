@@ -15,6 +15,7 @@ void ULightningBolts::Strike(const FVector& From, const FVector& To)
 	Bolt.To = To;
 	Bolt.TimeLeft = BoltLife;
 	Bolts.Add(Bolt);
+	SetComponentTickEnabled(true);
 }
 
 void ULightningBolts::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -34,7 +35,7 @@ void ULightningBolts::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 
 	Bolts.RemoveAll([](const FLightningBolt& Bolt) { return Bolt.TimeLeft <= 0.0f; });
 
-	ClearInstances();
+	Pieces.Reset();
 
 	for (const FLightningBolt& Bolt : Bolts)
 	{
@@ -70,4 +71,6 @@ void ULightningBolts::TickComponent(float DeltaTime, ELevelTick TickType, FActor
 
 		AddStreak(Path, 0.0f, Path.Length);
 	}
+
+	ShowPieces(Bolts.Num() > 0);
 }

@@ -114,6 +114,12 @@ public:
 	/** A push at a point of HitActor (the hoop or a part): Direction is where the push goes, Strength in pellets of DamageReference */
 	void Push(const AActor* HitActor, const FVector& At, const FVector& Direction, float Strength);
 
+	/** The player landed on it. A still chandelier sleeps (no tick): this wakes it, with the speed the player came in at */
+	void PlayerLanded(const FVector& PlayerVelocity);
+
+	/** The chandelier this actor hangs from or belongs to, if any */
+	static ASwingingChandelier* FindOwning(AActor* Actor);
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -131,6 +137,9 @@ protected:
 
 	/** The cages: their own little pendulums, shaken by the hoop */
 	void SwingDangles(float DeltaSeconds, const FVector2D& HoopAccel);
+
+	/** Turns the cages to their current tilt */
+	void PoseDangles();
 
 	/** Is this actor one of ours: the chandelier or something hanging off it */
 	bool IsPart(const AActor* Actor) const;
@@ -152,4 +161,13 @@ protected:
 
 	bool bPlayerOn = false;
 	FVector LastPlayerVelocity = FVector::ZeroVector;
+
+	/** Starts ticking again */
+	void Wake();
+
+	/** Everything has come to rest: stop ticking until the next push or landing */
+	bool IsStill() const;
+
+	/** One small step of the simulation */
+	void Step(float DeltaSeconds);
 };

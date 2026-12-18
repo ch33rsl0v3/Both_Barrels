@@ -54,8 +54,14 @@ protected:
 
 	virtual void BeginPlay() override;
 
-	/** Adds the visible part of a trail, the stretch between From and To along its points, one cylinder per straight piece */
+	/** Adds the visible part of a trail, the stretch between From and To along its points, one cylinder per straight piece, to Pieces */
 	void AddStreak(const FPelletTrail& Trail, float From, float To);
 
+	/** Puts Pieces on screen. With nothing left to show the component stops ticking until the next shot */
+	void ShowPieces(bool bStillBusy);
+
 	TArray<FPelletTrail> Trails;
+
+	/** This frame's cylinders, kept so nothing is allocated every frame */
+	TArray<FTransform> Pieces;
 };

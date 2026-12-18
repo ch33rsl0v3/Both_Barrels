@@ -7,8 +7,9 @@
 
 UBlastBalls::UBlastBalls()
 {
+	// sleeps until something pops
 	PrimaryComponentTick.bCanEverTick = true;
-	PrimaryComponentTick.bStartWithTickEnabled = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
 
 	// the engine's plain sphere, 100 cm across
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
@@ -47,6 +48,7 @@ void UBlastBalls::Pop(const FVector& Center, float Radius)
 	Ball.Age = -FMath::FRandRange(0.0f, MaxDelay);
 	Ball.Spin = FRotator(FMath::FRandRange(0.0f, 360.0f), FMath::FRandRange(0.0f, 360.0f), FMath::FRandRange(0.0f, 360.0f)).Quaternion();
 	Balls.Add(Ball);
+	SetComponentTickEnabled(true);
 }
 
 void UBlastBalls::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -65,9 +67,7 @@ void UBlastBalls::TickComponent(float DeltaTime, ELevelTick TickType, FActorComp
 
 	Balls.RemoveAll([this](const FBlastBall& Ball) { return Ball.Age >= Life; });
 
-	ClearInstances();
-
-	TArray<FTransform> Shown;
+	Pieces.Reset();
 
 	for (const FBlastBall& Ball : Balls)
 	{
@@ -90,11 +90,30 @@ void UBlastBalls::TickComponent(float DeltaTime, ELevelTick TickType, FActorComp
 			Size = 1.1f * (1.0f - T * T);
 		}
 
-		Shown.Add(FTransform(Ball.Spin, Ball.Center + FVector(0.0f, 0.0f, RiseSpeed * Ball.Age), FVector(Ball.Radius * Size / 50.0f)));
+		Pieces.Add(FTransform(Ball.Spin, Ball.Center + FVector(0.0f, 0.0f, RiseSpeed * Ball.Age), FVector(Ball.Radius * Size / 50.0f)));
 	}
 
-	if (Shown.Num() > 0)
+
+	// the same number of pieces as last frame: just move them. Otherwise start over
+	if (GetInstanceCount() == Pieces.Num())
 	{
-		AddInstances(Shown, false, true);
+		if (Pieces.Num() > 0)
+		{
+			BatchUpdateInstancesTransforms(0, Pieces, true, true, true);
+		}
+	}
+	else
+	{
+		ClearInstances();
+
+		if (Pieces.Num() > 0)
+		{
+			AddInstances(Pieces, false, true);
+		}
+	}
+
+	if (Balls.Num() == 0)
+	{
+		SetComponentTickEnabled(false);
 	}
 }

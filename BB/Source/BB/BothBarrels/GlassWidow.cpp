@@ -182,8 +182,8 @@ void AGlassWidow::BeginPlay()
 	SetActorTransform(BodyTransform(Hover));
 	PlantAllFeet();
 
-	// behind its window it can't be seen or shot
-	SetActorHiddenInGame(true);
+	// behind its window it can't be seen or shot. Only the spider hides: the web over the shaft is there from the start
+	Center->SetHiddenInGame(true, true);
 	SetBodyShootable(false);
 	WebBlock->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	Web->SetHiddenInGame(false);
@@ -659,7 +659,8 @@ void AGlassWidow::StartEntrance()
 	StateTime = 0.0f;
 	bEntered = true;
 
-	SetActorHiddenInGame(false);
+	Center->SetHiddenInGame(false, true);
+	WindowWeb->SetHiddenInGame(true);
 	SetBodyShootable(true);
 	WebBlock->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 
@@ -909,7 +910,8 @@ void AGlassWidow::UpdateFalling(float DeltaSeconds)
 
 float AGlassWidow::TakeDamage(float Damage, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
-	if (State == EWidowState::Dormant || State == EWidowState::Dying || State == EWidowState::Dead || Damage <= 0.0f)
+	// waiting in the nest for you to come back up it is out of the fight: no shooting it from below
+	if (State == EWidowState::Dormant || State == EWidowState::Waiting || State == EWidowState::Dying || State == EWidowState::Dead || Damage <= 0.0f)
 	{
 		return 0.0f;
 	}

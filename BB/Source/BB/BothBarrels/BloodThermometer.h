@@ -97,6 +97,27 @@ protected:
 	/** Neighbour grid: drop indices per cell */
 	TArray<TArray<int32>> Cells;
 
+	/** Kept between frames so the simulation allocates nothing */
+	TArray<float> Crowd;
+	TArray<float> NearCrowd;
+
+	struct FDropPair
+	{
+		int32 A;
+		int32 B;
+		float Q;
+		FVector2f Direction;
+	};
+
+	/** The neighbours found by the density pass, reused by the pressure pass */
+	TArray<FDropPair> Pairs;
+
+	/** Simulated time not stepped yet: the liquid runs at a fixed step, whatever the frame rate */
+	float SimClock = 0.0f;
+
+	/** The texture already holds an empty tube */
+	bool bTextureEmpty = false;
+
 	TArray<float> Density;
 
 	FVector LastVelocity = FVector::ZeroVector;

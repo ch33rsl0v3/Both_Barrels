@@ -7,8 +7,9 @@
 
 UPelletTracers::UPelletTracers()
 {
+	// sleeps between shots
 	PrimaryComponentTick.bCanEverTick = true;
-	PrimaryComponentTick.bStartWithTickEnabled = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
 
 	// the engine's plain cylinder: 100 cm tall along Z, 100 cm across
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
@@ -59,6 +60,33 @@ void UPelletTracers::Launch(const TArray<FVector>& Points)
 	}
 
 	Trails.Add(MoveTemp(Trail));
+	SetComponentTickEnabled(true);
+}
+
+void UPelletTracers::ShowPieces(bool bStillBusy)
+{
+	// the same number of pieces as last frame: just move them. Otherwise start over
+	if (GetInstanceCount() == Pieces.Num())
+	{
+		if (Pieces.Num() > 0)
+		{
+			BatchUpdateInstancesTransforms(0, Pieces, true, true, true);
+		}
+	}
+	else
+	{
+		ClearInstances();
+
+		if (Pieces.Num() > 0)
+		{
+			AddInstances(Pieces, false, true);
+		}
+	}
+
+	if (!bStillBusy && Pieces.Num() == 0)
+	{
+		SetComponentTickEnabled(false);
+	}
 }
 
 void UPelletTracers::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -78,13 +106,14 @@ void UPelletTracers::TickComponent(float DeltaTime, ELevelTick TickType, FActorC
 
 	Trails.RemoveAll([this](const FPelletTrail& Trail) { return Trail.Head - StreakLength >= Trail.Length; });
 
-	// rebuilt every frame: a few dozen cylinders at most, simpler than moving each one
-	ClearInstances();
+	Pieces.Reset();
 
 	for (const FPelletTrail& Trail : Trails)
 	{
 		AddStreak(Trail, FMath::Max(Trail.Head - StreakLength, 0.0f), FMath::Min(Trail.Head, Trail.Length));
 	}
+
+	ShowPieces(Trails.Num() > 0);
 }
 
 void UPelletTracers::AddStreak(const FPelletTrail& Trail, float From, float To)
@@ -94,7 +123,6 @@ void UPelletTracers::AddStreak(const FPelletTrail& Trail, float From, float To)
 		return;
 	}
 
-	TArray<FTransform> Pieces;
 	float Walked = 0.0f;
 
 	// walk the straight pieces of the path and keep the part of each that falls between From and To
@@ -125,10 +153,5 @@ void UPelletTracers::AddStreak(const FPelletTrail& Trail, float From, float To)
 		{
 			break;
 		}
-	}
-
-	if (Pieces.Num() > 0)
-	{
-		AddInstances(Pieces, false, true);
 	}
 }

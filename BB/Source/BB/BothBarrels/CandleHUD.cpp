@@ -7,6 +7,22 @@
 #include "Components/Image.h"
 #include "Engine/Texture2D.h"
 
+namespace
+{
+	/** Sets a full-screen layer's opacity; an invisible one is taken out of drawing altogether */
+	void Fade(UWidget* Layer, float Opacity)
+	{
+		Layer->SetRenderOpacity(Opacity);
+
+		const ESlateVisibility Wanted = Opacity > 0.001f ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
+
+		if (Layer->GetVisibility() != Wanted)
+		{
+			Layer->SetVisibility(Wanted);
+		}
+	}
+}
+
 namespace CandleFeel
 {
 	// a blown out candle: the smoke rises this far and fades in this long
@@ -44,16 +60,16 @@ void UCandleHUD::Setup(const FCandleArt& InArt, int32 InLit, int32 InShown)
 	for (int32 Corner = 0; Corner < Art.Cracks.Num(); ++Corner)
 	{
 		UImage* CrackImage = AddFullScreen(Art.Cracks[Corner]);
-		CrackImage->SetRenderOpacity(0.0f);
+		Fade(CrackImage, 0.0f);
 		CrackImages.Add(CrackImage);
 		CrackAge.Add(-1.0f);
 	}
 
 	Edge = AddFullScreen(Art.BloodEdge);
-	Edge->SetRenderOpacity(0.0f);
+	Fade(Edge, 0.0f);
 
 	Flash = AddFullScreen(nullptr, FLinearColor(1.0f, 0.97f, 0.9f, 1.0f));
-	Flash->SetRenderOpacity(0.0f);
+	Fade(Flash, 0.0f);
 
 	// the candle canvas stands on the thermometer: bottom middle of the screen, moved left onto the start of the tube
 	Group = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Candles"));
@@ -285,21 +301,21 @@ void UCandleHUD::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 		}
 
 		CrackAge[Corner] += DeltaSeconds;
-		const float Fade = FMath::Clamp((CrackAge[Corner] - CrackHold) / CrackFade, 0.0f, 1.0f);
-		CrackImages[Corner]->SetRenderOpacity(1.0f - Fade);
+		const float Gone = FMath::Clamp((CrackAge[Corner] - CrackHold) / CrackFade, 0.0f, 1.0f);
+		Fade(CrackImages[Corner], 1.0f - Gone);
 
-		if (Fade >= 1.0f)
+		if (Gone >= 1.0f)
 		{
 			CrackAge[Corner] = -1.0f;
 		}
 	}
 
 	FlashAge += DeltaSeconds;
-	Flash->SetRenderOpacity(FlashAge < FlashLife ? FlashStrength * (1.0f - FlashAge / FlashLife) : 0.0f);
+	Fade(Flash, FlashAge < FlashLife ? FlashStrength * (1.0f - FlashAge / FlashLife) : 0.0f);
 
 	// one candle left: the edges go red and pulse like a heartbeat
 	const float Beat = FMath::Pow(FMath::Abs(FMath::Sin(Clock * 2.6f)), 6.0f);
-	Edge->SetRenderOpacity(Lit == 1 ? 0.55f + 0.3f * Beat : (Lit == 0 ? 0.9f : 0.0f));
+	Fade(Edge, Lit == 1 ? 0.55f + 0.3f * Beat : (Lit == 0 ? 0.9f : 0.0f));
 
 	// the candles jump on a hit
 	if (ShakeLeft > 0.0f)

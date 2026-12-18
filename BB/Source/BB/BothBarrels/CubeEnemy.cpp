@@ -168,8 +168,12 @@ void ACubeEnemy::Tick(float DeltaSeconds)
 			Fly(DeltaSeconds);
 		}
 
-		MoveJaw(DeltaSeconds);
-		FlapWings(DeltaSeconds);
+		// nobody sees the jaw and wings of a skull behind you
+		if (WasRecentlyRendered(0.2f))
+		{
+			MoveJaw(DeltaSeconds);
+			FlapWings(DeltaSeconds);
+		}
 	}
 
 	Burn(DeltaSeconds);
@@ -213,6 +217,9 @@ void ACubeEnemy::Fly(float DeltaSeconds)
 		PlayerAwayTime = 0.0f;
 	}
 
+	// back home and waiting, it only needs a look ten times a second
+	bool bResting = false;
+
 	if (PlayerAwayTime > GiveUpDelay)
 	{
 		const FVector ToHome = HomePoint - Location;
@@ -220,6 +227,7 @@ void ACubeEnemy::Fly(float DeltaSeconds)
 
 		// far: straight home, a bit faster; close: just hangs around the spot
 		Desired = Distance > 300.0f ? ToHome / Distance * FlySpeed * HomeSpeedScale : Desired * 0.4f + ToHome * 0.5f;
+		bResting = Distance <= 300.0f;
 	}
 	// keep around the player: pulled in when far, pushed out when close
 	else if (Player)
@@ -238,14 +246,19 @@ void ACubeEnemy::Fly(float DeltaSeconds)
 		}
 	}
 
-	// pull up off the ground
-	FHitResult Ground;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(CubeGround), false, this);
+	SetActorTickInterval(bResting ? 0.1f : 0.0f);
 
-	if (GetWorld()->LineTraceSingleByChannel(Ground, Location, Location - FVector(0.0f, 0.0f, MinGroundClearance + Size * 0.5f), ECC_WorldStatic, Params))
+	// pull up off the ground. The ground doesn't change fast: looked for every third frame, skulls spread over the frames
+	if (bResting || (GFrameCounter + GetUniqueID()) % 3 == 0)
 	{
-		Desired.Z += FlySpeed * (1.0f - Ground.Time) * 2.0f;
+		FHitResult Ground;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(CubeGround), false, this);
+
+		GroundLift = GetWorld()->LineTraceSingleByChannel(Ground, Location, Location - FVector(0.0f, 0.0f, MinGroundClearance + Size * 0.5f), ECC_WorldStatic, Params)
+			? FlySpeed * (1.0f - Ground.Time) * 2.0f : 0.0f;
 	}
+
+	Desired.Z += GroundLift;
 
 	Velocity = FMath::VInterpTo(Velocity, Desired, DeltaSeconds, Steering);
 
@@ -257,31 +270,28 @@ void ACubeEnemy::Fly(float DeltaSeconds)
 		Spin += FRotator(FMath::FRandRange(-200.0f, 200.0f), FMath::FRandRange(-200.0f, 200.0f), FMath::FRandRange(-200.0f, 200.0f));
 	}
 
-	// move, and bounce off whatever is in the way
+	// spinning calms down to its own pace after a hit or a jerk
+	FRotator Rotation = (GetActorQuat() * (Spin * DeltaSeconds).Quaternion()).Rotator();
+	Spin = FMath::RInterpTo(Spin, BaseSpin, DeltaSeconds, 1.5f);
+
+	// a skull keeps turning back to stare at the player, never quite still
+	if (bFacePlayer && Player)
+	{
+		FRotator Want = (Player->GetActorLocation() - Location).Rotation();
+		Want.Pitch += FaceWobble * FMath::PerlinNoise1D(T * 2.0f + NoiseSeed.Z);
+		Want.Yaw += FaceWobble * FMath::PerlinNoise1D(T * 2.0f + NoiseSeed.X);
+		Want.Roll = FaceWobble * 1.5f * FMath::PerlinNoise1D(T * 1.5f + NoiseSeed.Y);
+
+		Rotation = FMath::RInterpTo(Rotation, Want, DeltaSeconds, TurnSpeed);
+	}
+
+	// move and turn in one go, and bounce off whatever is in the way
 	FHitResult Hit;
-	AddActorWorldOffset(Velocity * DeltaSeconds, true, &Hit);
+	SetActorLocationAndRotation(Location + Velocity * DeltaSeconds, Rotation, true, &Hit);
 
 	if (Hit.bBlockingHit)
 	{
 		Velocity = Velocity.MirrorByVector(Hit.ImpactNormal) * 0.7f;
-	}
-
-	// spinning calms down to its own pace after a hit or a jerk
-	AddActorLocalRotation(Spin * DeltaSeconds);
-	Spin = FMath::RInterpTo(Spin, BaseSpin, DeltaSeconds, 1.5f);
-
-	// a skull keeps turning back to stare at the player, never quite still
-	if (bFacePlayer)
-	{
-		if (Player)
-		{
-			FRotator Want = (Player->GetActorLocation() - Location).Rotation();
-			Want.Pitch += FaceWobble * FMath::PerlinNoise1D(T * 2.0f + NoiseSeed.Z);
-			Want.Yaw += FaceWobble * FMath::PerlinNoise1D(T * 2.0f + NoiseSeed.X);
-			Want.Roll = FaceWobble * 1.5f * FMath::PerlinNoise1D(T * 1.5f + NoiseSeed.Y);
-
-			SetActorRotation(FMath::RInterpTo(GetActorRotation(), Want, DeltaSeconds, TurnSpeed));
-		}
 	}
 }
 
@@ -735,12 +745,6 @@ float ACubeEnemy::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent
 		return 0.0f;
 	}
 
-	// ice is armour
-	if (FreezeLeft > 0.0f)
-	{
-		DamageAmount *= FrozenDamageScale;
-	}
-
 	const float Damage = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 
 	FVector ShotDirection = DamageCauser ? (GetActorLocation() - DamageCauser->GetActorLocation()).GetSafeNormal() : FVector::ForwardVector;
@@ -866,15 +870,25 @@ void ACubeEnemy::Die(const FVector& ShotDirection)
 		}
 	}
 
-	// hit stop: the world almost freezes for a moment. Timers run on game time, so the wait is scaled down too
-	if (HitStopTime > 0.0f)
+	// hit stop: the world almost freezes for a moment. Timers run on game time, so the wait is scaled down too.
+	// Not after the player died: the death slow motion owns the clock then
+	auto RunIsOver = [](const UWorld* InWorld)
+	{
+		const ARecoilCharacter* Runner = Cast<ARecoilCharacter>(UGameplayStatics::GetPlayerPawn(InWorld, 0));
+		return Runner && Runner->IsRunOver();
+	};
+
+	if (HitStopTime > 0.0f && !RunIsOver(World))
 	{
 		UGameplayStatics::SetGlobalTimeDilation(this, HitStopSpeed);
 
 		FTimerHandle Handle;
-		World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(World, [World]()
+		World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(World, [World, RunIsOver]()
 		{
-			UGameplayStatics::SetGlobalTimeDilation(World, 1.0f);
+			if (!RunIsOver(World))
+			{
+				UGameplayStatics::SetGlobalTimeDilation(World, 1.0f);
+			}
 		}), HitStopTime * HitStopSpeed, false);
 	}
 

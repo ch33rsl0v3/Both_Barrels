@@ -15,6 +15,7 @@
 #include "LightningBolts.h"
 #include "BlastBalls.h"
 #include "CubeEnemy.h"
+#include "BloodSubsystem.h"
 #include "EngineUtils.h"
 #include "Components/SkinnedMeshComponent.h"
 #include "Engine/Texture.h"
@@ -113,9 +114,8 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 	FCollisionQueryParams BouncedParams(SCENE_QUERY_STAT(ShotgunPellet));
 	BouncedParams.AddIgnoredActor(this);
 
-	// explosive shot: every place a pellet landed, and the push our own pellets and bursts give us
+	// explosive shot: every place a pellet came to rest
 	TArray<FVector> BlastPoints;
-	FVector SelfPush = FVector::ZeroVector;
 
 	// the tracers start at the muzzle the player sees; the pellets themselves fly from the eye, where the crosshair is
 	const FVector Muzzle = GetMuzzleLocation(ViewLocation);
@@ -157,10 +157,9 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 			AActor* HitActor = Hit.GetActor();
 			Trail.Add(Hit.ImpactPoint);
 
-			// our own pellet came back: it doesn't hurt, it shoves
+			// our own pellet came back: it doesn't hurt
 			if (HitActor && HitActor == GetOwner())
 			{
-				SelfPush += Direction * RicochetSelfPush;
 				break;
 			}
 
@@ -168,11 +167,6 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 			PelletEnds.Add(Hit.ImpactPoint);
 
 			SpawnImpact(Hit, Hits.Num() <= MaxImpactEffects);
-
-			if (BlastRadius > 0.0f)
-			{
-				BlastPoints.Add(Hit.ImpactPoint + Hit.ImpactNormal * 20.0f);
-			}
 
 			if (HitActor)
 			{
@@ -190,9 +184,16 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 
 			// only walls and floors bounce: a pellet stays in flesh and in anything that moves
 			const UPrimitiveComponent* Surface = Hit.GetComponent();
+			const bool bBounces = Bounce < Ricochets && Surface && Surface->GetCollisionObjectType() == ECC_WorldStatic && !Surface->ComponentHasTag(TEXT("Flesh"));
 
-			if (!Surface || Surface->GetCollisionObjectType() != ECC_WorldStatic || Surface->ComponentHasTag(TEXT("Flesh")))
+			if (!bBounces)
 			{
+				// explosive shot bursts once, where the pellet stops: not on every wall it bounced off
+				if (BlastRadius > 0.0f)
+				{
+					BlastPoints.Add(Hit.ImpactPoint + Hit.ImpactNormal * 20.0f);
+				}
+
 				break;
 			}
 
@@ -209,7 +210,7 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 		}
 	}
 
-	SelfPush += Blast(BlastPoints, Controller);
+	Blast(BlastPoints, Controller);
 
 	// fire and ice: once per skull per shot, however many pellets it took
 	if (BurnDamage > 0.0f || FreezeChance > 0.0f)
@@ -249,12 +250,6 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 		}
 
 		ChainLightning(Struck, Controller);
-	}
-
-	// our own bursts and pellets throw us: on top of the recoil, in their own direction
-	if (ACharacter* Shooter = Cast<ACharacter>(GetOwner()); Shooter && !SelfPush.IsNearlyZero())
-	{
-		Shooter->LaunchCharacter(SelfPush, false, false);
 	}
 
 	// knock hit characters away from us
@@ -324,11 +319,18 @@ void ADoubleBarrelShotgun::SpawnImpact(const FHitResult& Hit, bool bWithEffect)
 	if (Hole)
 	{
 		// stays visible however far away it is
-		Hole->SetFadeScreenSize(0.0f);
+		// far and tiny holes are not drawn
+		Hole->SetFadeScreenSize(0.001f);
 
 		// after BulletHoleLife the opacity goes from 1 to 0 over BulletHoleFade, then the decal is removed.
 		// The material uses that opacity to shrink the hole from the edge
 		Hole->SetFadeOut(BulletHoleLife, BulletHoleFade, false);
+
+		// six barrels of buckshot make hundreds of holes: the oldest go first
+		if (UBloodSubsystem* Gore = GetWorld()->GetSubsystem<UBloodSubsystem>())
+		{
+			Gore->AddHole(Hole);
+		}
 	}
 }
 
@@ -361,6 +363,17 @@ void ADoubleBarrelShotgun::ChainLightning(TArray<AActor*> Struck, AController* C
 	WallParams.AddIgnoredActor(this);
 	WallParams.AddIgnoredActor(GetOwner());
 
+	// every skull alive, gathered once for the whole shot
+	TArray<ACubeEnemy*> Alive;
+
+	for (TActorIterator<ACubeEnemy> It(World); It; ++It)
+	{
+		if (!It->IsDead())
+		{
+			Alive.Add(*It);
+		}
+	}
+
 	// the skulls the shot hit start the chains; a skull is struck once per shot, so chains don't loop between two
 	const int32 Seeds = Struck.Num();
 	bool bAnyBolt = false;
@@ -372,18 +385,16 @@ void ADoubleBarrelShotgun::ChainLightning(TArray<AActor*> Struck, AController* C
 		for (int32 Jump = 0; Jump < ChainJumps && Current; ++Jump)
 		{
 			ACubeEnemy* Next = nullptr;
-			float NextDistance = ChainRange;
+			float NextDistance = FMath::Square(ChainRange);
 
-			for (TActorIterator<ACubeEnemy> It(World); It; ++It)
+			for (ACubeEnemy* Enemy : Alive)
 			{
-				ACubeEnemy* Enemy = *It;
-
 				if (Enemy->IsDead() || Struck.Contains(Enemy))
 				{
 					continue;
 				}
 
-				const float Distance = FVector::Dist(Current->GetActorLocation(), Enemy->GetActorLocation());
+				const float Distance = FVector::DistSquared(Current->GetActorLocation(), Enemy->GetActorLocation());
 
 				if (Distance >= NextDistance)
 				{
@@ -426,13 +437,11 @@ void ADoubleBarrelShotgun::ChainLightning(TArray<AActor*> Struck, AController* C
 	}
 }
 
-FVector ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* Controller)
+void ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* Controller)
 {
-	FVector Push = FVector::ZeroVector;
-
 	if (Points.Num() == 0 || BlastRadius <= 0.0f)
 	{
-		return Push;
+		return;
 	}
 
 	// the eye gets every pellet's own little fireball...
@@ -468,9 +477,6 @@ FVector ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* 
 		}
 	}
 
-	const AActor* Shooter = GetOwner();
-	const float SelfReach = BlastRadius * BlastSelfReach;
-
 	for (const FBurst& Burst : Bursts)
 	{
 		// a merged burst hurts as much as its pellets would apart, and reaches a little further
@@ -487,18 +493,6 @@ FVector ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* 
 		{
 			GetWorld()->SpawnActor<AActor>(BlastSmokeClass, Burst.Center, FRotator::ZeroRotator);
 		}
-
-		// it throws us too: hard up close, nothing at the edge of the reach. Big bursts a bit harder
-		if (Shooter)
-		{
-			const FVector Away = Shooter->GetActorLocation() - Burst.Center;
-			const float Distance = Away.Size();
-
-			if (Distance < SelfReach)
-			{
-				Push += Away.GetSafeNormal() * BlastSelfPush * (1.0f - Distance / SelfReach) * FMath::Min(FMath::Sqrt(static_cast<float>(Burst.Count)), 2.0f);
-			}
-		}
 	}
 
 	// one bang per shot is enough for the ear
@@ -506,8 +500,6 @@ FVector ADoubleBarrelShotgun::Blast(const TArray<FVector>& Points, AController* 
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, BlastSound, Bursts[0].Center, FMath::Min(0.5f + 0.1f * Bursts.Num(), 1.2f), FMath::FRandRange(0.9f, 1.1f));
 	}
-
-	return Push;
 }
 
 void ADoubleBarrelShotgun::StartReload()
@@ -605,7 +597,8 @@ void ADoubleBarrelShotgun::AddShells(int32 Count)
 {
 	CurrentBullets = FMath::Min(CurrentBullets + Count, MagazineSize);
 
-	if (IsFull() && bReloading)
+	// a full gun needs no reload; a gun that only waited to start one can fire the new shell right away
+	if (CurrentBullets > 0 && (IsFull() || !bReloading))
 	{
 		GetWorldTimerManager().ClearTimer(ReloadTimer);
 		bReloading = false;

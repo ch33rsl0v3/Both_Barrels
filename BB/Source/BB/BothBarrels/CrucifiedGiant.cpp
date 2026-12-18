@@ -1,4 +1,4 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
+// Both Barrels
 
 #include "CrucifiedGiant.h"
 #include "BloodSubsystem.h"

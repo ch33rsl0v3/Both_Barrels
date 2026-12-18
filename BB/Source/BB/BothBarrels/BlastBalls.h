@@ -59,4 +59,7 @@ protected:
 	virtual void BeginPlay() override;
 
 	TArray<FBlastBall> Balls;
+
+	/** This frame's balls, kept so nothing is allocated every frame */
+	TArray<FTransform> Pieces;
 };

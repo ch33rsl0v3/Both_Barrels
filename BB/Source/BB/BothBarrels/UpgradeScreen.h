@@ -92,14 +92,14 @@ public:
 	float LinesWidth = 248.0f;
 
 	UPROPERTY(EditAnywhere, Category="Choice|Plaque")
-	int32 LinesSize = 10;
+	int32 LinesSize = 14;
 
 	/** The little "mutation" word on the plaque's top right corner */
 	UPROPERTY(EditAnywhere, Category="Choice|Plaque")
 	FVector2D TagCorner = FVector2D(268.0f, 368.0f);
 
 	UPROPERTY(EditAnywhere, Category="Choice|Plaque")
-	int32 TagSize = 8;
+	int32 TagSize = 11;
 
 	/** Sets the windows up: what each one shows and which pool card each one gives */
 	void Open(ARecoilCharacter* InPlayer, const FCardStyle& InStyle, const TArray<FCardLook>& Looks, const TArray<int32>& InCardIndices);

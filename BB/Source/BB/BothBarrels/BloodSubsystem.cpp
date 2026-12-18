@@ -4,6 +4,7 @@
 #include "CubeChunk.h"
 #include "Components/DecalComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 
 UDecalComponent* UBloodSubsystem::SplatOnSurface(UMaterialInterface* Material, const FHitResult& Hit, float Size)
@@ -30,25 +31,48 @@ UDecalComponent* UBloodSubsystem::SplatOnSurface(UMaterialInterface* Material, c
 		return nullptr;
 	}
 
-	Splat->SetFadeScreenSize(0.0f);
+	// far and tiny splats are not drawn
+	Splat->SetFadeScreenSize(0.001f);
 
 	// newer splats draw over older ones
 	Splat->SetSortOrder(++SplatCount % 1000);
 
-	Splats.Add(Splat);
-
-	// over the limit: the oldest live splat fades out quickly and removes itself
-	while (Splats.Num() > MaxSplats)
+	// wounds on enemies go with their body a moment later: only the level's splats count toward the limit
+	if (!Cast<APawn>(Surface->GetOwner()))
 	{
-		if (UDecalComponent* Oldest = Splats[0].Get())
+		Splats.Add(Splat);
+		Evict(Splats, MaxSplats);
+	}
+
+	return Splat;
+}
+
+void UBloodSubsystem::AddHole(UDecalComponent* Hole)
+{
+	Holes.Add(Hole);
+	Evict(Holes, MaxHoles);
+}
+
+void UBloodSubsystem::Evict(TArray<TWeakObjectPtr<UDecalComponent>>& List, int32 Max)
+{
+	if (List.Num() <= Max)
+	{
+		return;
+	}
+
+	// decals that are already gone don't hold a place
+	List.RemoveAll([](const TWeakObjectPtr<UDecalComponent>& Decal) { return !Decal.IsValid(); });
+
+	// over the limit: the oldest live decal fades out quickly and removes itself
+	while (List.Num() > Max)
+	{
+		if (UDecalComponent* Oldest = List[0].Get())
 		{
 			Oldest->SetFadeOut(0.0f, 0.5f, false);
 		}
 
-		Splats.RemoveAt(0);
+		List.RemoveAt(0);
 	}
-
-	return Splat;
 }
 
 bool UBloodSubsystem::SplatAlong(UMaterialInterface* Material, const FVector& Start, const FVector& Direction, float Reach, float Size, const AActor* Ignore)

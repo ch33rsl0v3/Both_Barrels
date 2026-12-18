@@ -31,6 +31,7 @@
 #include "FlamePickup.h"
 #include "Camera/CameraShakeBase.h"
 #include "Engine/DamageEvents.h"
+#include "SwingingChandelier.h"
 
 ARecoilCharacter::ARecoilCharacter()
 {
@@ -297,6 +298,24 @@ void ARecoilCharacter::Tick(float DeltaSeconds)
 	{
 		UpdateWallStick(DeltaSeconds);
 	}
+
+	if (GetCharacterMovement()->IsFalling())
+	{
+		AirVelocity = GetVelocity();
+	}
+}
+
+void ARecoilCharacter::BaseChange()
+{
+	Super::BaseChange();
+
+	if (const UPrimitiveComponent* Base = Cast<UPrimitiveComponent>(GetMovementBaseObject()))
+	{
+		if (ASwingingChandelier* Chandelier = ASwingingChandelier::FindOwning(Base->GetOwner()))
+		{
+			Chandelier->PlayerLanded(AirVelocity);
+		}
+	}
 }
 
 void ARecoilCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -375,7 +394,6 @@ void ARecoilCharacter::ApplyRecoil(float Strength)
 {
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
 
-	Strength *= RecoilScale;
 
 	// gecko: a shot off the wall throws harder, and lets go of it
 	if (bStuck)
@@ -485,6 +503,14 @@ void ARecoilCharacter::SetOtherworld(float Alpha, float BlendTime)
 {
 	if (!StyleInstance)
 	{
+		return;
+	}
+
+	// at once: just set it (a zone does this every frame while you are inside)
+	if (BlendTime <= 0.0f)
+	{
+		GetWorldTimerManager().ClearTimer(OtherworldTimer);
+		StyleInstance->SetScalarParameterValue(TEXT("Otherworld"), FMath::Clamp(Alpha, 0.0f, 1.0f));
 		return;
 	}
 
@@ -608,6 +634,12 @@ void ARecoilCharacter::UpdateRustPaint()
 
 void ARecoilCharacter::EarnBlood(float Amount)
 {
+	// a skull that burns out after you died gives nothing
+	if (bRunOver)
+	{
+		return;
+	}
+
 	BloodAmount += Amount;
 
 	// blood loads: a kill while flying puts a shell back
@@ -656,7 +688,7 @@ TArray<int32> ARecoilCharacter::BuildOffer(const TArray<int32>& Skip) const
 			continue;
 		}
 
-		// windows the lizard tail just dropped don't grow back on the same level
+		// the windows the lizard tail just dropped don't come right back
 		if (Skip.Contains(Index))
 		{
 			continue;
@@ -720,6 +752,19 @@ TArray<int32> ARecoilCharacter::BuildOffer(const TArray<int32>& Skip) const
 		Offer.Insert(Mutation, FMath::Min(1, Offer.Num()));
 	}
 
+	// the gun has nothing left: the body fills the empty windows
+	while (Offer.Num() < 3)
+	{
+		const int32 More = TakeFrom({ &NewMutations, &MoreMutations });
+
+		if (More == INDEX_NONE)
+		{
+			break;
+		}
+
+		Offer.Add(More);
+	}
+
 	return Offer;
 }
 
@@ -751,11 +796,31 @@ TArray<FCardLook> ARecoilCharacter::GetWindowLooks(const TArray<int32>& Offer) c
 
 void ARecoilCharacter::OfferUpgrades()
 {
+	if (bRunOver)
+	{
+		return;
+	}
+
 	const TArray<int32> Offer = BuildOffer({});
 
 	if (Offer.Num() == 0)
 	{
-		// nothing left to give: the level still goes up
+		// nothing left to give: the level still goes up, and the next one is checked right away
+		BloodAmount -= BloodForLevel();
+		++Level;
+
+		if (BloodAmount >= BloodForLevel())
+		{
+			OfferAt = GetWorld()->GetRealTimeSeconds();
+		}
+
+		return;
+	}
+
+	// without the window material the screen would be empty and the game paused for good: give the first card instead
+	if (!ensureMsgf(CardMaterial, TEXT("BP_RecoilCharacter has no CardMaterial: the level-up windows can't be drawn")))
+	{
+		Take(Offer[0]);
 		BloodAmount -= BloodForLevel();
 		++Level;
 		return;
@@ -765,12 +830,13 @@ void ARecoilCharacter::OfferUpgrades()
 
 	if (!PlayerController)
 	{
+		// no one to show it to yet: try again next frame
+		OfferAt = GetWorld()->GetRealTimeSeconds();
 		return;
 	}
 
 	bChoosing = true;
 	CurrentOffer = Offer;
-	ShownThisChoice = Offer;
 	RerollsLeft = RerollsPerChoice;
 
 	FCardStyle Style;
@@ -807,13 +873,8 @@ void ARecoilCharacter::RerollOffer()
 		return;
 	}
 
-	// new windows, none of the ones already shown on this level; if that leaves nothing, only the current ones are left out
-	TArray<int32> Offer = BuildOffer(ShownThisChoice);
-
-	if (Offer.Num() == 0)
-	{
-		Offer = BuildOffer(CurrentOffer);
-	}
+	// new windows, none of the ones hanging now
+	const TArray<int32> Offer = BuildOffer(CurrentOffer);
 
 	if (Offer.Num() == 0)
 	{
@@ -822,7 +883,6 @@ void ARecoilCharacter::RerollOffer()
 
 	--RerollsLeft;
 	CurrentOffer = Offer;
-	ShownThisChoice.Append(Offer);
 
 	UpgradeScreen->Reroll(GetWindowLooks(Offer), Offer);
 	UpgradeScreen->SetRerolls(RerollsLeft, GetRerollPicture(RerollsLeft));
@@ -894,39 +954,32 @@ void ARecoilCharacter::ApplyUpgrade(const FUpgradeCard& Card)
 	switch (Card.Kind)
 	{
 	case EUpgradeKind::ExtraBarrel:
-		// one more shell, but the gun is heavier: you fall faster
+		// one more shell
 		if (Shotgun)
 		{
 			Shotgun->SetBarrelCount(Shotgun->GetBarrelCount() + 1);
 		}
-		FlyGravityScale += 0.12f;
 		break;
 
 	case EUpgradeKind::LongBarrels:
-		// tighter spread, weaker kick
+		// tighter spread
 		if (Shotgun)
 		{
 			Shotgun->SetBarrelLength(Shotgun->GetBarrelLength() + 0.3f);
 		}
-		RecoilScale *= 0.9f;
 		break;
 
 	case EUpgradeKind::QuickHands:
-		// faster reload, fewer pellets
+		// faster reload
 		if (Shotgun)
 		{
 			Shotgun->SetReloadTime(Shotgun->GetReloadTime() * 0.8f);
-			Shotgun->SetPelletsPerBarrel(Shotgun->GetPelletsPerBarrel() - 2);
 		}
 		break;
 
 	case EUpgradeKind::BloodLoads:
-		// a midair kill gives a shell back, the reload is slower
+		// a midair kill gives a shell back
 		bBloodLoads = true;
-		if (Shotgun)
-		{
-			Shotgun->SetReloadTime(Shotgun->GetReloadTime() + 0.2f);
-		}
 		break;
 
 	case EUpgradeKind::Gecko:
@@ -940,7 +993,7 @@ void ARecoilCharacter::ApplyUpgrade(const FUpgradeCard& Card)
 		break;
 
 	case EUpgradeKind::Ricochet:
-		// one more bounce off the walls; what comes back at you shoves you
+		// one more bounce off the walls
 		if (Shotgun)
 		{
 			Shotgun->SetRicochets(Shotgun->GetRicochets() + 1);
@@ -953,43 +1006,39 @@ void ARecoilCharacter::ApplyUpgrade(const FUpgradeCard& Card)
 		break;
 
 	case EUpgradeKind::ChainLightning:
-		// the first bolt jumps twice, every next one once more; the price is weaker pellets
+		// the first bolt jumps twice, every next one once more
 		if (Shotgun)
 		{
 			Shotgun->SetChainJumps(Shotgun->GetChainJumps() > 0 ? Shotgun->GetChainJumps() + 1 : 2);
-			Shotgun->SetDamagePerPellet(Shotgun->GetDamagePerPellet() * 0.9f);
 		}
 		break;
 
 	case EUpgradeKind::Buckshot:
-		// more pellets, but they spread wider
+		// more pellets
 		if (Shotgun)
 		{
 			Shotgun->SetPelletsPerBarrel(Shotgun->GetPelletsPerBarrel() + 3);
-			Shotgun->SetSpreadAngle(Shotgun->GetSpreadAngle() * 1.15f);
 		}
 		break;
 
 	case EUpgradeKind::LeadShot:
-		// heavier pellets hit harder and fall short
+		// heavier pellets hit harder
 		if (Shotgun)
 		{
 			Shotgun->SetDamagePerPellet(Shotgun->GetDamagePerPellet() + 3.0f);
-			Shotgun->SetRange(Shotgun->GetRange() * 0.8f);
 		}
 		break;
 
 	case EUpgradeKind::DragonsBreath:
-		// the skulls you hit burn; each level burns hotter. Fire shells carry fewer pellets
+		// the skulls you hit burn; each level burns hotter
 		if (Shotgun)
 		{
 			Shotgun->SetBurnDamage(Shotgun->GetBurnDamage() > 0.0f ? Shotgun->GetBurnDamage() + 4.0f : 6.0f);
-			Shotgun->SetPelletsPerBarrel(Shotgun->GetPelletsPerBarrel() - 2);
 		}
 		break;
 
 	case EUpgradeKind::FrostShells:
-		// a hit skull may freeze and drop; each level freezes more often and for longer. Ice is armour
+		// a hit skull may freeze and drop; each level freezes more often and for longer
 		if (Shotgun)
 		{
 			const bool bHad = Shotgun->GetFreezeChance() > 0.0f;
@@ -998,10 +1047,9 @@ void ARecoilCharacter::ApplyUpgrade(const FUpgradeCard& Card)
 		break;
 
 	case EUpgradeKind::Tallow:
-		// one more candle, burning at once; the fat makes you heavier
+		// one more candle, burning at once
 		MaxCandles = FMath::Min(MaxCandles + 1, FMath::Max(CandleArt.Candles.Num(), 1));
 		Candles = FMath::Min(Candles + 1, MaxCandles);
-		FlyGravityScale += TallowGravity;
 
 		if (CandleHUD)
 		{
@@ -1011,7 +1059,7 @@ void ARecoilCharacter::ApplyUpgrade(const FUpgradeCard& Card)
 		break;
 
 	case EUpgradeKind::ExplosiveShot:
-		// pellets burst where they land, bigger every level; bursts close by throw you too
+		// pellets burst where they land, bigger every level
 		if (Shotgun)
 		{
 			Shotgun->SetBlastRadius(Shotgun->GetBlastRadius() > 0.0f ? Shotgun->GetBlastRadius() + ExplosiveShotGrowth : ExplosiveShotRadius);
@@ -1195,6 +1243,7 @@ float ARecoilCharacter::TakeDamage(float Damage, FDamageEvent const& DamageEvent
 void ARecoilCharacter::EndRun()
 {
 	bRunOver = true;
+	OfferAt = -1.0f;
 	RunSeconds = GetWorld()->GetTimeSeconds() - RunStartTime;
 
 	// no more shooting or looking: you watch yourself fall in slow motion

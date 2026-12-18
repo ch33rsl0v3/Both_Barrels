@@ -267,10 +267,6 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Status")
 	TObjectPtr<USoundBase> ThawSound;
 
-	/** Ice is armour: a frozen skull takes this share of the damage */
-	UPROPERTY(EditAnywhere, Category="Status", meta = (ClampMin = 0, ClampMax = 1))
-	float FrozenDamageScale = 0.5f;
-
 	/** A frozen skull can't fly: it drops this fast */
 	UPROPERTY(EditAnywhere, Category="Status", meta = (ClampMin = 0, Units = "CentimetersPerSecondSquared"))
 	float FrozenGravity = 1800.0f;
@@ -399,6 +395,9 @@ protected:
 
 	/** How long the player has been off its floor */
 	float PlayerAwayTime = 0.0f;
+
+	/** Upward push away from the ground under it, looked up every few frames */
+	float GroundLift = 0.0f;
 
 	EAttackPhase Phase = EAttackPhase::Cruise;
 	float PhaseTime = 0.0f;

@@ -149,11 +149,22 @@ void UBloodThermometer::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 	const FVector2f Force(-FVector::DotProduct(Acceleration, Right) * Feel - TurnKick * TurnFeel,
 		Gravity + (Acceleration.Z - ForwardJolt * 0.35f) * Feel);
 
-	// two smaller steps are steadier than one
-	Simulate(DeltaSeconds * 0.5f, Force);
-	Simulate(DeltaSeconds * 0.5f, Force);
+	// fixed small steps: steady, and the same liquid at 60 or 144 frames a second. A long hitch is dropped, not caught up
+	constexpr float SimStep = 1.0f / 120.0f;
+	SimClock = FMath::Min(SimClock + DeltaSeconds, SimStep * 4.0f);
 
-	DrawDensity();
+	while (SimClock >= SimStep)
+	{
+		Simulate(SimStep, Force);
+		SimClock -= SimStep;
+	}
+
+	// an empty tube stays empty: no need to send the same blank picture every frame
+	if (Drops.Num() > 0 || !bTextureEmpty)
+	{
+		DrawDensity();
+		bTextureEmpty = Drops.Num() == 0;
+	}
 
 	BarInstance->SetScalarParameterValue(TEXT("Level"), Player->GetBloodLevel());
 	BarInstance->SetScalarParameterValue(TEXT("Glow"), Player->IsChoosingUpgrade() ? 1.0f : 0.0f);
@@ -241,26 +252,28 @@ void UBloodThermometer::Simulate(float DeltaSeconds, const FVector2f& Force)
 
 	// density relaxation: too crowded pushes apart, the "near" part keeps drops from piling into one point
 	BuildGrid();
-	TArray<float> Crowd, NearCrowd;
-	Crowd.SetNumZeroed(Drops.Num());
-	NearCrowd.SetNumZeroed(Drops.Num());
+	Crowd.SetNumZeroed(Drops.Num(), EAllowShrinking::No);
+	NearCrowd.SetNumZeroed(Drops.Num(), EAllowShrinking::No);
+	Pairs.Reset();
 
-	ForEachPair([&Crowd, &NearCrowd](int32 A, int32 B, float Q, const FVector2f&)
+	ForEachPair([this](int32 A, int32 B, float Q, const FVector2f& Direction)
 	{
 		Crowd[A] += Q * Q; Crowd[B] += Q * Q;
 		NearCrowd[A] += Q * Q * Q; NearCrowd[B] += Q * Q * Q;
+		Pairs.Add({ A, B, Q, Direction });
 	});
 
+	// the pressure pass works on the same pairs: no second neighbour search
 	const float Step2 = DeltaSeconds * DeltaSeconds;
 
-	ForEachPair([this, &Crowd, &NearCrowd, Step2](int32 A, int32 B, float Q, const FVector2f& Direction)
+	for (const FDropPair& Pair : Pairs)
 	{
-		const float Pressure = Stiffness * ((Crowd[A] + Crowd[B]) * 0.5f - RestDensity);
-		const float NearPressure = NearStiffness * (NearCrowd[A] + NearCrowd[B]) * 0.5f;
-		const FVector2f Push = Direction * (Step2 * (Pressure * Q + NearPressure * Q * Q) * 0.5f);
-		Drops[A].Position -= Push;
-		Drops[B].Position += Push;
-	});
+		const float Pressure = Stiffness * ((Crowd[Pair.A] + Crowd[Pair.B]) * 0.5f - RestDensity);
+		const float NearPressure = NearStiffness * (NearCrowd[Pair.A] + NearCrowd[Pair.B]) * 0.5f;
+		const FVector2f Push = Pair.Direction * (Step2 * (Pressure * Pair.Q + NearPressure * Pair.Q * Pair.Q) * 0.5f);
+		Drops[Pair.A].Position -= Push;
+		Drops[Pair.B].Position += Push;
+	}
 
 	for (FBloodDrop& Drop : Drops)
 	{

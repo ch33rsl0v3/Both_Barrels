@@ -113,10 +113,6 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0, ClampMax = 1))
 	float RicochetDamage = 0.75f;
 
-	/** A bounced pellet can come back at you: each one that does pushes you along its way */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
-	float RicochetSelfPush = 180.0f;
-
 	/** Explosive shot: every pellet bursts where it lands, this big. 0 = no bursts */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Shotgun|Upgrades", meta = (ClampMin = 0, Units = "cm"))
 	float BlastRadius = 0.0f;
@@ -124,14 +120,6 @@ protected:
 	/** Damage of one pellet's burst in its middle, less toward the edge */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0))
 	float BlastDamage = 6.0f;
-
-	/** Bursts close to you throw you away from them, this hard at point blank */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
-	float BlastSelfPush = 900.0f;
-
-	/** How far bursts reach you, in blast radii: you feel them further than the enemies do */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades", meta = (ClampMin = 1))
-	float BlastSelfReach = 3.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Shotgun|Upgrades")
 	TObjectPtr<UNiagaraSystem> BlastEffect;
@@ -360,7 +348,7 @@ protected:
 	FVector GetMuzzleLocation(const FVector& Fallback) const;
 
 	/** Explosive shot: bursts at the points where the pellets landed, close ones merged. Returns the push they give the shooter */
-	FVector Blast(const TArray<FVector>& Points, AController* Controller);
+	void Blast(const TArray<FVector>& Points, AController* Controller);
 
 	/** Chain lightning: from every skull in Struck a bolt jumps on to the nearest unhurt skull, ChainJumps times */
 	void ChainLightning(TArray<AActor*> Struck, AController* Controller);

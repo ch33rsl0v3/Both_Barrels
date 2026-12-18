@@ -113,7 +113,7 @@ UCanvasPanel* UUpgradeScreen::MakeLabel(const FCardLook& Look, int32 Seed)
 	NameSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 	NameSlot->SetPosition(NameCenter);
 
-	// what it gives, and under it what it costs: red on an ink band
+	// what it gives, and under it what it costs (if anything): red on an ink band
 	UVerticalBox* Lines = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	Lines->SetRenderTransformAngle(-0.8f);
 
@@ -121,24 +121,27 @@ UCanvasPanel* UUpgradeScreen::MakeLabel(const FCardLook& Look, int32 Seed)
 	Plus->SetAutoWrapText(true);
 	Lines->AddChildToVerticalBox(Plus);
 
-	UBorder* Band = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-	Band->SetPadding(FMargin(6.0f, 2.0f, 14.0f, 3.0f));
-
-	if (CostStrip)
+	if (!Look.Cost.IsEmpty())
 	{
-		Band->SetBrushFromTexture(CostStrip);
-	}
-	else
-	{
-		Band->SetBrushColor(FLinearColor(0.002f, 0.0f, 0.001f, 1.0f));
-	}
+		UBorder* Band = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+		Band->SetPadding(FMargin(6.0f, 2.0f, 14.0f, 3.0f));
 
-	UTextBlock* Cost = Words(FText::FromString(TEXT("- ") + Look.Cost.ToString()), TextFont, LinesSize, Red);
-	Cost->SetAutoWrapText(true);
-	Band->SetContent(Cost);
+		if (CostStrip)
+		{
+			Band->SetBrushFromTexture(CostStrip);
+		}
+		else
+		{
+			Band->SetBrushColor(FLinearColor(0.002f, 0.0f, 0.001f, 1.0f));
+		}
 
-	UVerticalBoxSlot* BandSlot = Lines->AddChildToVerticalBox(Band);
-	BandSlot->SetPadding(FMargin(-6.0f, 4.0f, 0.0f, 0.0f));
+		UTextBlock* Cost = Words(FText::FromString(TEXT("- ") + Look.Cost.ToString()), TextFont, LinesSize, Red);
+		Cost->SetAutoWrapText(true);
+		Band->SetContent(Cost);
+
+		UVerticalBoxSlot* BandSlot = Lines->AddChildToVerticalBox(Band);
+		BandSlot->SetPadding(FMargin(-6.0f, 4.0f, 0.0f, 0.0f));
+	}
 
 	UCanvasPanelSlot* LinesSlot = Label->AddChildToCanvas(Lines);
 	LinesSlot->SetPosition(LinesCorner);
@@ -269,6 +272,18 @@ void UUpgradeScreen::Reroll(const TArray<FCardLook>& Looks, const TArray<int32>&
 	{
 		return;
 	}
+
+	// windows of a reroll a moment ago that are still falling go at once: the fall restarts for the new ones
+	for (UWidget* Image : DroppedImages)
+	{
+		if (Image)
+		{
+			Image->RemoveFromParent();
+		}
+	}
+
+	Dropped.Reset();
+	DroppedImages.Reset();
 
 	// the old windows come off whole, like a dropped tail, and fall away with their medallions
 	for (int32 Window = 0; Window < Cards.Num(); ++Window)
