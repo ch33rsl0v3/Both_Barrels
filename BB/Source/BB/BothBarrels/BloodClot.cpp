@@ -1,6 +1,7 @@
 // Both Barrels
 
 #include "BloodClot.h"
+#include "BlastBalls.h"
 #include "BloodSubsystem.h"
 #include "RecoilCharacter.h"
 #include "Components/CapsuleComponent.h"
@@ -24,6 +25,13 @@ ABloodClot::ABloodClot()
 	Body->SetGenerateOverlapEvents(false);
 	Body->SetCastShadow(false);
 	RootComponent = Body;
+
+	// the trail keeps its own place in the world: the balls stay where they were dropped
+	Trail = CreateDefaultSubobject<UBlastBalls>(TEXT("Trail"));
+	Trail->SetupAttachment(Body);
+	Trail->MaxDelay = 0.0f;
+	Trail->GrowTime = 0.03f;
+	Trail->Life = 0.3f;
 }
 
 void ABloodClot::BeginPlay()
@@ -32,7 +40,7 @@ void ABloodClot::BeginPlay()
 
 	Body->SetRenderCustomDepth(true);
 	Body->SetCustomDepthStencilValue(BloodStencil);
-	SetActorScale3D(FVector(Radius / 50.0f));
+	SetActorScale3D(FVector(LookScale * Radius / 50.0f));
 }
 
 void ABloodClot::Launch(const FVector& InVelocity)
@@ -85,10 +93,30 @@ void ABloodClot::Tick(float DeltaSeconds)
 
 	SetActorLocation(To);
 
+	if (TrailEvery > 0.0f)
+	{
+		TrailTime += DeltaSeconds;
+
+		while (TrailTime >= TrailEvery)
+		{
+			TrailTime -= TrailEvery;
+			Trail->Pop(To - Velocity * TrailTime, LookScale * Radius * TrailSize);
+		}
+	}
+
+	if (bTumble)
+	{
+		// a spinning star of glass, flickering in size so it catches the eye
+		const float Pulse = 1.0f + 0.15f * FMath::Sin(Age * 30.0f);
+		SetActorRotation(FRotator(Age * 540.0f, Age * 320.0f, Age * 410.0f));
+		SetActorScale3D(FVector(Pulse * LookScale * Radius / 50.0f));
+		return;
+	}
+
 	// a wobbling drop, stretched along its flight
 	const float Wobble = 1.0f + 0.12f * FMath::Sin(Age * 25.0f);
 	SetActorRotation(Velocity.Rotation());
-	SetActorScale3D(FVector(1.25f * Wobble, 0.9f / Wobble, 0.9f / Wobble) * Radius / 50.0f);
+	SetActorScale3D(FVector(1.25f * Wobble, 0.9f / Wobble, 0.9f / Wobble) * LookScale * Radius / 50.0f);
 }
 
 void ABloodClot::Burst(const FHitResult* Hit)

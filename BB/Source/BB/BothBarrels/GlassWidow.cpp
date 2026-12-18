@@ -77,12 +77,31 @@ AGlassWidow::AGlassWidow()
 	Web->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Web->SetCastShadow(false);
 
+	WindowWeb = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WindowWeb"));
+	WindowWeb->SetupAttachment(Center);
+	WindowWeb->SetUsingAbsoluteLocation(true);
+	WindowWeb->SetUsingAbsoluteRotation(true);
+	WindowWeb->SetUsingAbsoluteScale(true);
+	WindowWeb->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WindowWeb->SetCastShadow(false);
+
+	WindowBlock = CreateDefaultSubobject<UBoxComponent>(TEXT("WindowBlock"));
+	WindowBlock->SetupAttachment(Center);
+	WindowBlock->SetUsingAbsoluteLocation(true);
+	WindowBlock->SetUsingAbsoluteRotation(true);
+	WindowBlock->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+	WindowBlock->SetCollisionObjectType(ECC_Destructible);
+	WindowBlock->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+	WindowBlock->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	WindowBlock->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
 	WebBlock = CreateDefaultSubobject<UBoxComponent>(TEXT("WebBlock"));
 	WebBlock->SetupAttachment(Center);
 	WebBlock->SetUsingAbsoluteLocation(true);
 	WebBlock->SetUsingAbsoluteRotation(true);
 	WebBlock->SetBoxExtent(FVector(1450.0f, 1450.0f, 40.0f));
 	WebBlock->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+	WebBlock->SetCollisionObjectType(ECC_Destructible);
 	WebBlock->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
 	WebBlock->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 
@@ -120,6 +139,29 @@ void AGlassWidow::BeginPlay()
 		const FVector Window = EntranceWindow->GetActorLocation();
 		NestPhi = FMath::Atan2(Window.Y, Window.X);
 		NestHeight_ = Window.Z + NestHeight;
+
+		// the same web as over the hole above, squeezed into the window's shape, just inside the glass
+		FVector Origin, Extent;
+		EntranceWindow->GetActorBounds(false, Origin, Extent);
+
+		FVector Point, Normal;
+		WallAt(NestPhi, Origin.Z, Point, Normal);
+
+		const FVector Along = FVector::CrossProduct(FVector::UpVector, Normal).GetSafeNormal();
+		const float HalfWidth = FMath::Abs(FVector::DotProduct(Extent, Along.GetAbs()));
+		const FRotator Facing = FRotationMatrix::MakeFromZX(Normal, FVector::UpVector).Rotator();
+		const FVector Where = FVector(Origin.X, Origin.Y, Origin.Z) + Normal * 40.0f;
+		const float WebSize = FMath::Max(WebRadius, 1.0f);
+
+		if (!WindowWeb->GetStaticMesh())
+		{
+			WindowWeb->SetStaticMesh(Web->GetStaticMesh());
+		}
+
+		WindowWeb->SetWorldLocationAndRotation(Where, Facing);
+		WindowWeb->SetWorldScale3D(FVector(Extent.Z * 1.15f / WebSize, HalfWidth * 1.25f / WebSize, 1.0f));
+		WindowBlock->SetWorldLocationAndRotation(Where, Facing);
+		WindowBlock->SetBoxExtent(FVector(Extent.Z + 50.0f, HalfWidth + 50.0f, 40.0f));
 	}
 	else
 	{
@@ -145,6 +187,7 @@ void AGlassWidow::BeginPlay()
 	SetActorEnableCollision(false);
 	WebBlock->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	Web->SetHiddenInGame(false);
+	WindowWeb->SetHiddenInGame(true);
 }
 
 // ---------- the wall ----------
@@ -461,6 +504,13 @@ void AGlassWidow::Tick(float DeltaSeconds)
 
 		if (Alpha >= 1.0f)
 		{
+			// out, and it spins the hole shut behind it
+			if (EntranceWindow)
+			{
+				WindowWeb->SetHiddenInGame(false);
+				WindowBlock->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+			}
+
 			State = EWidowState::Crawl;
 			StateTime = 0.0f;
 			PlantAllFeet();

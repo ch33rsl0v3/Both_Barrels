@@ -107,6 +107,14 @@ class BB_API AGlassWidow : public AActor
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UBoxComponent> WebBlock;
 
+	/** Spun over the hole it smashed, so nobody falls out of the tower; it stays after the fight */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UStaticMeshComponent> WindowWeb;
+
+	/** The window web's real wall */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UBoxComponent> WindowBlock;
+
 protected:
 
 	// ---------- the floor ----------
