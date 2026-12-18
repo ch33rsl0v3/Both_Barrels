@@ -250,6 +250,9 @@ protected:
 	TObjectPtr<UMaterialInterface> ThermometerMaterial;
 
 	float BloodAmount = 0.0f;
+
+	/** A boss promised a mutation: the next offer has one whatever the level */
+	bool bForceMutation = false;
 	int32 Level = 1;
 
 	bool bChoosing = false;
@@ -546,6 +549,12 @@ public:
 	/** The last candle went out: the run is over until the restart */
 	UFUNCTION(BlueprintPure, Category="Life")
 	bool IsRunOver() const { return bRunOver; }
+
+	/** The menu's fonts and pictures, for other screens (the boss's name) */
+	const FMenuArt& GetMenuArt() const { return MenuArt; }
+
+	/** A boss died: enough blood for a level, loose flames around you, and the next choice has a mutation */
+	void GrantBossReward(int32 Flames);
 
 	/** A loose flame was flown into: lights a candle, or gives blood if all of them burn */
 	void PickUpFlame();

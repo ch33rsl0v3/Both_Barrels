@@ -700,7 +700,7 @@ TArray<int32> ARecoilCharacter::BuildOffer(const TArray<int32>& Skip) const
 	Offer.Remove(INDEX_NONE);
 
 	// every few levels the middle window is flesh: a mutation. It also fills in when the gun has nothing left to give
-	const bool bMutationLevel = Level % MutationEveryLevel == 0;
+	const bool bMutationLevel = Level % MutationEveryLevel == 0 || bForceMutation;
 	const int32 Mutation = bMutationLevel || Offer.Num() < 3 ? TakeFrom({ &NewMutations, &MoreMutations }) : INDEX_NONE;
 
 	if (Mutation != INDEX_NONE && Offer.Num() == 3)
@@ -824,6 +824,7 @@ void ARecoilCharacter::PickCard(int32 CardIndex)
 
 	++TakenTimes[CardIndex];
 	ApplyUpgrade(UpgradePool[CardIndex]);
+	bForceMutation = false;
 
 	BloodAmount -= BloodForLevel();
 	++Level;
@@ -1242,6 +1243,28 @@ void ARecoilCharacter::RestartRun()
 
 	// the same level from the start: the bottom of the tower, no blood, no upgrades
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this, true)));
+}
+
+void ARecoilCharacter::GrantBossReward(int32 Flames)
+{
+	if (bRunOver)
+	{
+		return;
+	}
+
+	bForceMutation = true;
+	EarnBlood(FMath::Max(BloodForLevel() - BloodAmount, 0.0f) + 1.0f);
+
+	// the flames hang around you in a ring: fly through them
+	for (int32 Index = 0; Index < Flames && FlameClass; ++Index)
+	{
+		const float Angle = 2.0f * PI * Index / FMath::Max(Flames, 1) + FMath::FRandRange(0.0f, 1.0f);
+		const FVector Where = GetActorLocation() + FVector(FMath::Cos(Angle) * 350.0f, FMath::Sin(Angle) * 350.0f, 150.0f);
+
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		GetWorld()->SpawnActor<AFlamePickup>(FlameClass, Where, FRotator::ZeroRotator, SpawnParams);
+	}
 }
 
 void ARecoilCharacter::PickUpFlame()

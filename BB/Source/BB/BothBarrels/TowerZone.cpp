@@ -16,6 +16,24 @@ ATowerZone::ATowerZone()
 	Zone->SetHiddenInGame(true);
 }
 
+void ATowerZone::SetHeld(bool bInHeld)
+{
+	bHeld = bInHeld;
+
+	if (bHeld)
+	{
+		for (const TWeakObjectPtr<AActor>& Enemy : Alive)
+		{
+			if (Enemy.IsValid())
+			{
+				Enemy->Destroy();
+			}
+		}
+
+		Alive.Reset();
+	}
+}
+
 void ATowerZone::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -23,7 +41,7 @@ void ATowerZone::Tick(float DeltaSeconds)
 	const APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
 
 	// the zone only works while the player is in it; its enemies give up on him once he leaves (ACubeEnemy::SetHome)
-	if (!Player || !IsInside(Player->GetActorLocation()))
+	if (bHeld || !Player || !IsInside(Player->GetActorLocation()))
 	{
 		return;
 	}

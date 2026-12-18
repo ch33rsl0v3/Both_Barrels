@@ -66,6 +66,9 @@ public:
 	/** Is this point on the zone's floor */
 	bool IsInside(const FVector& WorldLocation) const;
 
+	/** A boss fight: no new enemies, and the ones about go away. Released, it fills up again */
+	void SetHeld(bool bInHeld);
+
 protected:
 
 	/** Brings one more enemy in, if the zone has room for it */
@@ -80,4 +83,6 @@ protected:
 	TArray<TWeakObjectPtr<AActor>> Alive;
 
 	float SpawnCooldown = 0.0f;
+
+	bool bHeld = false;
 };
