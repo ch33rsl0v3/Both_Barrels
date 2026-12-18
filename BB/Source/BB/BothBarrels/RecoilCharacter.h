@@ -221,9 +221,28 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Level")
 	TArray<FUpgradeCard> UpgradePool;
 
-	/** UI material for the windows on the choice screen: Picture texture, Glow, Shard */
+	/** UI material for the windows on the choice screen: Picture (the empty window), Icon in IconRect, Glow, Shard */
 	UPROPERTY(EditAnywhere, Category="Level|Windows")
 	TObjectPtr<UMaterialInterface> CardMaterial;
+
+	/** The empty windows the text and icons go on */
+	UPROPERTY(EditAnywhere, Category="Level|Windows")
+	TObjectPtr<UTexture2D> GunFrame;
+
+	UPROPERTY(EditAnywhere, Category="Level|Windows")
+	TObjectPtr<UTexture2D> FleshFrame;
+
+	/** The question mark in the round pane: every card for now, and any card without an icon */
+	UPROPERTY(EditAnywhere, Category="Level|Windows")
+	TObjectPtr<UTexture2D> UnknownIcon;
+
+	/** Off: every window shows the question mark, whatever icon its card has */
+	UPROPERTY(EditAnywhere, Category="Level|Windows")
+	bool bShowIcons = false;
+
+	/** The ink band under the cost line */
+	UPROPERTY(EditAnywhere, Category="Level|Windows")
+	TObjectPtr<UTexture2D> CostStrip;
 
 	UPROPERTY(EditAnywhere, Category="Level|Windows")
 	TObjectPtr<USoundBase> WindowBreakSound;
@@ -619,8 +638,8 @@ protected:
 	/** Picks the cards for the three windows, leaving out the ones in Skip */
 	TArray<int32> BuildOffer(const TArray<int32>& Skip) const;
 
-	/** The pictures and level medallions of these cards */
-	void GetWindowArt(const TArray<int32>& Offer, TArray<UTexture2D*>& OutPictures, TArray<UTexture2D*>& OutRanks) const;
+	/** What the windows of these cards show: frame, icon, medallion, text */
+	TArray<FCardLook> GetWindowLooks(const TArray<int32>& Offer) const;
 
 	/** The Reroll button picture for this many rerolls left, null when none are left */
 	UTexture2D* GetRerollPicture(int32 Count) const { return RerollPictures.IsValidIndex(Count - 1) ? RerollPictures[Count - 1].Get() : nullptr; }

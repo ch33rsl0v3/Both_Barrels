@@ -4,19 +4,33 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Upgrades.h"
 #include "UpgradeScreen.generated.h"
 
 class ARecoilCharacter;
+class UCanvasPanel;
+class UFont;
 class UImage;
+class UWidget;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class USoundBase;
 class UTexture2D;
 
+/** What all the windows share: their material, the break sound, the plaque fonts and the cost band */
+struct FCardStyle
+{
+	TObjectPtr<UMaterialInterface> Material;
+	TObjectPtr<USoundBase> BreakSound;
+	TObjectPtr<UFont> TitleFont;
+	TObjectPtr<UFont> TextFont;
+	TObjectPtr<UTexture2D> CostStrip;
+};
+
 /** One piece of a broken window flying off */
 struct FGlassShard
 {
-	TObjectPtr<UImage> Image;
+	TObjectPtr<UWidget> Image;
 	FVector2D Velocity;
 	float Spin = 0.0f;
 };
@@ -59,8 +73,36 @@ public:
 	UPROPERTY(EditAnywhere, Category="Choice")
 	float BreakTime = 0.7f;
 
-	/** Sets the windows up: the card pictures, their level medallions (none for a new thing) and which pool card each one gives */
-	void Open(ARecoilCharacter* InPlayer, UMaterialInterface* InCardMaterial, USoundBase* InBreakSound, const TArray<UTexture2D*>& Pictures, const TArray<UTexture2D*>& RankPictures, const TArray<int32>& InCardIndices);
+	/** Where the icon sits on the window picture, in 0..1: left, top, width, height. The round pane of the frames */
+	UPROPERTY(EditAnywhere, Category="Choice|Plaque")
+	FLinearColor IconRect = FLinearColor(0.22539f, 0.19267f, 0.54922f, 0.31244f);
+
+	/** The name: its middle on the window, and its size */
+	UPROPERTY(EditAnywhere, Category="Choice|Plaque")
+	FVector2D NameCenter = FVector2D(150.0f, 392.0f);
+
+	UPROPERTY(EditAnywhere, Category="Choice|Plaque")
+	int32 NameSize = 29;
+
+	/** The plus and cost lines: the top left corner of their block on the window, its width, and the letters' size */
+	UPROPERTY(EditAnywhere, Category="Choice|Plaque")
+	FVector2D LinesCorner = FVector2D(26.0f, 416.0f);
+
+	UPROPERTY(EditAnywhere, Category="Choice|Plaque")
+	float LinesWidth = 248.0f;
+
+	UPROPERTY(EditAnywhere, Category="Choice|Plaque")
+	int32 LinesSize = 10;
+
+	/** The little "mutation" word on the plaque's top right corner */
+	UPROPERTY(EditAnywhere, Category="Choice|Plaque")
+	FVector2D TagCorner = FVector2D(268.0f, 368.0f);
+
+	UPROPERTY(EditAnywhere, Category="Choice|Plaque")
+	int32 TagSize = 8;
+
+	/** Sets the windows up: what each one shows and which pool card each one gives */
+	void Open(ARecoilCharacter* InPlayer, const FCardStyle& InStyle, const TArray<FCardLook>& Looks, const TArray<int32>& InCardIndices);
 
 	/** Takes the window in this slot, as if it was clicked */
 	void PickSlot(int32 Window);
@@ -69,7 +111,7 @@ public:
 	void SetRerolls(int32 Count, UTexture2D* Picture);
 
 	/** Lizard Tail: the windows drop off and these grow in their place */
-	void Reroll(const TArray<UTexture2D*>& Pictures, const TArray<UTexture2D*>& RankPictures, const TArray<int32>& InCardIndices);
+	void Reroll(const TArray<FCardLook>& Looks, const TArray<int32>& InCardIndices);
 
 protected:
 
@@ -89,7 +131,13 @@ protected:
 	void PoseWindow(int32 Window, const FWidgetTransform& Transform, float Opacity);
 
 	/** Hangs the windows and their medallions side by side around the screen centre */
-	void AddWindows(const TArray<UTexture2D*>& Pictures, const TArray<UTexture2D*>& RankPictures);
+	void AddWindows(const TArray<FCardLook>& Looks);
+
+	/** The plaque's words of one window, laid over it in a panel of the window's size */
+	UCanvasPanel* MakeLabel(const FCardLook& Look, int32 Seed);
+
+	/** A window's material: its frame, its icon, and which crack cell to show (below zero: all of it) */
+	UMaterialInstanceDynamic* MakeGlass(int32 Window, float Shard);
 
 	bool IsRerollUnderMouse() const;
 
@@ -120,6 +168,22 @@ protected:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTexture2D>> CardPictures;
 
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UTexture2D>> CardIcons;
+
+	/** The words of each window, moved with it */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UCanvasPanel>> Labels;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UFont> TitleFont;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UFont> TextFont;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> CostStrip;
+
 	/** Keeps the shard images alive */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UImage>> ShardImages;
@@ -131,9 +195,9 @@ protected:
 
 	float RerollGlow = 0.0f;
 
-	/** Keeps the dropped window images alive while they fall */
+	/** Keeps the dropped windows alive while they fall */
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UImage>> DroppedImages;
+	TArray<TObjectPtr<UWidget>> DroppedImages;
 
 	TArray<FGlassShard> Dropped;
 

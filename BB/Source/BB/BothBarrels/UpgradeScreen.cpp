@@ -5,7 +5,12 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/Border.h"
 #include "Components/Image.h"
+#include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Engine/Font.h"
 #include "Engine/Texture2D.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Kismet/GameplayStatics.h"
@@ -45,21 +50,115 @@ TSharedRef<SWidget> UUpgradeScreen::RebuildWidget()
 	return Super::RebuildWidget();
 }
 
-void UUpgradeScreen::Open(ARecoilCharacter* InPlayer, UMaterialInterface* InCardMaterial, USoundBase* InBreakSound, const TArray<UTexture2D*>& Pictures, const TArray<UTexture2D*>& RankPictures, const TArray<int32>& InCardIndices)
+void UUpgradeScreen::Open(ARecoilCharacter* InPlayer, const FCardStyle& InStyle, const TArray<FCardLook>& Looks, const TArray<int32>& InCardIndices)
 {
 	Player = InPlayer;
-	CardMaterial = InCardMaterial;
-	BreakSound = InBreakSound;
+	CardMaterial = InStyle.Material;
+	BreakSound = InStyle.BreakSound;
+	TitleFont = InStyle.TitleFont;
+	TextFont = InStyle.TextFont;
+	CostStrip = InStyle.CostStrip;
 	CardIndices = InCardIndices;
 	CardPictures.Reset();
 
 	// make sure the tree exists before we add to it
 	TakeWidget();
 
-	AddWindows(Pictures, RankPictures);
+	AddWindows(Looks);
 }
 
-void UUpgradeScreen::AddWindows(const TArray<UTexture2D*>& Pictures, const TArray<UTexture2D*>& RankPictures)
+UMaterialInstanceDynamic* UUpgradeScreen::MakeGlass(int32 Window, float Shard)
+{
+	UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(CardMaterial, this);
+	Instance->SetTextureParameterValue(TEXT("Picture"), CardPictures[Window]);
+	Instance->SetScalarParameterValue(TEXT("Shard"), Shard);
+
+	// the icon is painted into the round pane by the material, so it breaks with the glass
+	if (UTexture2D* Icon = CardIcons[Window])
+	{
+		Instance->SetTextureParameterValue(TEXT("Icon"), Icon);
+		Instance->SetVectorParameterValue(TEXT("IconRect"), IconRect);
+		Instance->SetScalarParameterValue(TEXT("IconOn"), 1.0f);
+	}
+
+	return Instance;
+}
+
+UCanvasPanel* UUpgradeScreen::MakeLabel(const FCardLook& Look, int32 Seed)
+{
+	FRandomStream Random(Seed);
+	const FLinearColor Bone(0.79f, 0.70f, 0.52f);
+	const FLinearColor Red(0.77f, 0.016f, 0.012f);
+
+	UCanvasPanel* Label = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
+	Label->SetVisibility(ESlateVisibility::HitTestInvisible);
+	Label->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
+
+	auto Words = [this](const FText& Text, UFont* Font, int32 Size, const FLinearColor& Color) -> UTextBlock*
+	{
+		UTextBlock* Block = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
+		Block->SetText(Text);
+		Block->SetFont(FSlateFontInfo(Font, Size));
+		Block->SetColorAndOpacity(FSlateColor(Color));
+		return Block;
+	};
+
+	// the name, big and centred, leaning a hair like the rest of the hand-drawn UI
+	UTextBlock* Name = Words(Look.Name, TitleFont, NameSize, Bone);
+	Name->SetJustification(ETextJustify::Center);
+	Name->SetRenderTransformAngle(Random.FRandRange(-1.5f, 1.5f));
+
+	UCanvasPanelSlot* NameSlot = Label->AddChildToCanvas(Name);
+	NameSlot->SetAutoSize(true);
+	NameSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+	NameSlot->SetPosition(NameCenter);
+
+	// what it gives, and under it what it costs: red on an ink band
+	UVerticalBox* Lines = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	Lines->SetRenderTransformAngle(-0.8f);
+
+	UTextBlock* Plus = Words(FText::FromString(TEXT("+ ") + Look.Plus.ToString()), TextFont, LinesSize, Bone);
+	Plus->SetAutoWrapText(true);
+	Lines->AddChildToVerticalBox(Plus);
+
+	UBorder* Band = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+	Band->SetPadding(FMargin(6.0f, 2.0f, 14.0f, 3.0f));
+
+	if (CostStrip)
+	{
+		Band->SetBrushFromTexture(CostStrip);
+	}
+	else
+	{
+		Band->SetBrushColor(FLinearColor(0.002f, 0.0f, 0.001f, 1.0f));
+	}
+
+	UTextBlock* Cost = Words(FText::FromString(TEXT("- ") + Look.Cost.ToString()), TextFont, LinesSize, Red);
+	Cost->SetAutoWrapText(true);
+	Band->SetContent(Cost);
+
+	UVerticalBoxSlot* BandSlot = Lines->AddChildToVerticalBox(Band);
+	BandSlot->SetPadding(FMargin(-6.0f, 4.0f, 0.0f, 0.0f));
+
+	UCanvasPanelSlot* LinesSlot = Label->AddChildToCanvas(Lines);
+	LinesSlot->SetPosition(LinesCorner);
+	LinesSlot->SetSize(FVector2D(LinesWidth, CardSize.Y - LinesCorner.Y - 10.0f));
+
+	if (Look.bMutation)
+	{
+		UTextBlock* Tag = Words(NSLOCTEXT("BB", "MutationTag", "mutation"), TextFont, TagSize, FLinearColor(0.79f, 0.1f, 0.08f));
+		Tag->SetRenderTransformAngle(4.0f);
+
+		UCanvasPanelSlot* TagSlot = Label->AddChildToCanvas(Tag);
+		TagSlot->SetAutoSize(true);
+		TagSlot->SetAlignment(FVector2D(1.0f, 0.0f));
+		TagSlot->SetPosition(TagCorner);
+	}
+
+	return Label;
+}
+
+void UUpgradeScreen::AddWindows(const TArray<FCardLook>& Looks)
 {
 	UCanvasPanel* Root = Cast<UCanvasPanel>(WidgetTree->RootWidget);
 
@@ -70,14 +169,15 @@ void UUpgradeScreen::AddWindows(const TArray<UTexture2D*>& Pictures, const TArra
 
 	WindowsTime = 0.0f;
 
-	const float Middle = (Pictures.Num() - 1) * 0.5f;
+	const float Middle = (Looks.Num() - 1) * 0.5f;
 
-	for (int32 Window = 0; Window < Pictures.Num(); ++Window)
+	for (int32 Window = 0; Window < Looks.Num(); ++Window)
 	{
+		CardPictures.Add(Looks[Window].Frame);
+		CardIcons.Add(Looks[Window].Icon);
+
 		UImage* Card = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
-		UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(CardMaterial, this);
-		Instance->SetTextureParameterValue(TEXT("Picture"), Pictures[Window]);
-		Instance->SetScalarParameterValue(TEXT("Shard"), -1.0f);
+		UMaterialInstanceDynamic* Instance = MakeGlass(Cards.Num(), -1.0f);
 		Card->SetBrushFromMaterial(Instance);
 		Card->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
 
@@ -90,16 +190,24 @@ void UUpgradeScreen::AddWindows(const TArray<UTexture2D*>& Pictures, const TArra
 
 		Cards.Add(Card);
 		CardInstances.Add(Instance);
-		CardPictures.Add(Pictures[Window]);
 		Glow.Add(0.0f);
+
+		// the words go over the window in a panel of its size, so they lean and grow with it
+		UCanvasPanel* Label = MakeLabel(Looks[Window], CardIndices.IsValidIndex(Window) ? CardIndices[Window] : Window);
+		UCanvasPanelSlot* LabelSlot = Root->AddChildToCanvas(Label);
+		LabelSlot->SetAnchors(CardSlot->GetAnchors());
+		LabelSlot->SetAlignment(CardSlot->GetAlignment());
+		LabelSlot->SetSize(CardSize);
+		LabelSlot->SetPosition(CardSlot->GetPosition());
+		Labels.Add(Label);
 
 		// an upgrade window gets its level medallion on the corner. It turns around the window's centre, so it leans with it
 		UImage* Rank = nullptr;
 
-		if (RankPictures.IsValidIndex(Window) && RankPictures[Window])
+		if (Looks[Window].Rank)
 		{
 			Rank = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
-			Rank->SetBrushFromTexture(RankPictures[Window]);
+			Rank->SetBrushFromTexture(Looks[Window].Rank);
 			Rank->SetRenderTransformPivot((CardSize * 0.5f - RankCenter) / RankSize + FVector2D(0.5f));
 
 			UCanvasPanelSlot* RankSlot = Root->AddChildToCanvas(Rank);
@@ -155,7 +263,7 @@ bool UUpgradeScreen::IsRerollUnderMouse() const
 		&& RerollButton->GetCachedGeometry().IsUnderLocation(FSlateApplication::Get().GetCursorPos());
 }
 
-void UUpgradeScreen::Reroll(const TArray<UTexture2D*>& Pictures, const TArray<UTexture2D*>& RankPictures, const TArray<int32>& InCardIndices)
+void UUpgradeScreen::Reroll(const TArray<FCardLook>& Looks, const TArray<int32>& InCardIndices)
 {
 	if (PickedSlot != INDEX_NONE)
 	{
@@ -165,7 +273,7 @@ void UUpgradeScreen::Reroll(const TArray<UTexture2D*>& Pictures, const TArray<UT
 	// the old windows come off whole, like a dropped tail, and fall away with their medallions
 	for (int32 Window = 0; Window < Cards.Num(); ++Window)
 	{
-		for (UImage* Image : { Cards[Window].Get(), Ranks[Window].Get() })
+		for (UWidget* Image : { static_cast<UWidget*>(Cards[Window].Get()), static_cast<UWidget*>(Ranks[Window].Get()), static_cast<UWidget*>(Labels[Window].Get()) })
 		{
 			if (!Image)
 			{
@@ -188,12 +296,14 @@ void UUpgradeScreen::Reroll(const TArray<UTexture2D*>& Pictures, const TArray<UT
 	Cards.Reset();
 	CardInstances.Reset();
 	CardPictures.Reset();
+	CardIcons.Reset();
+	Labels.Reset();
 	Ranks.Reset();
 	Glow.Reset();
 	CardIndices = InCardIndices;
 
 	// and the new ones drop in from above, like when the screen opened
-	AddWindows(Pictures, RankPictures);
+	AddWindows(Looks);
 }
 
 void UUpgradeScreen::UpdateDropped(float DeltaSeconds)
@@ -217,7 +327,7 @@ void UUpgradeScreen::UpdateDropped(float DeltaSeconds)
 	// fallen off the screen: gone
 	if (DropTime > 0.7f)
 	{
-		for (UImage* Image : DroppedImages)
+		for (UWidget* Image : DroppedImages)
 		{
 			Image->RemoveFromParent();
 		}
@@ -317,9 +427,7 @@ void UUpgradeScreen::Shatter(int32 Window, const FVector2D& HitPoint)
 	for (int32 Index = 0; Index < CrackPattern::Count; ++Index)
 	{
 		UImage* Piece = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
-		UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(CardMaterial, this);
-		Instance->SetTextureParameterValue(TEXT("Picture"), CardPictures[Window]);
-		Instance->SetScalarParameterValue(TEXT("Shard"), Index);
+		UMaterialInstanceDynamic* Instance = MakeGlass(Window, Index);
 		Instance->SetScalarParameterValue(TEXT("Glow"), 1.0f);
 		Piece->SetBrushFromMaterial(Instance);
 
@@ -358,12 +466,17 @@ void UUpgradeScreen::Shatter(int32 Window, const FVector2D& HitPoint)
 	}
 
 	Cards[Window]->SetVisibility(ESlateVisibility::Collapsed);
+
+	// the words were on the glass: they go with it, in a blink
+	Labels[Window]->SetVisibility(ESlateVisibility::Collapsed);
 }
 
 void UUpgradeScreen::PoseWindow(int32 Window, const FWidgetTransform& Transform, float Opacity)
 {
 	Cards[Window]->SetRenderTransform(Transform);
 	Cards[Window]->SetRenderOpacity(Opacity);
+	Labels[Window]->SetRenderTransform(Transform);
+	Labels[Window]->SetRenderOpacity(Opacity);
 
 	if (UImage* Rank = Ranks[Window])
 	{

@@ -723,16 +723,30 @@ TArray<int32> ARecoilCharacter::BuildOffer(const TArray<int32>& Skip) const
 	return Offer;
 }
 
-void ARecoilCharacter::GetWindowArt(const TArray<int32>& Offer, TArray<UTexture2D*>& OutPictures, TArray<UTexture2D*>& OutRanks) const
+TArray<FCardLook> ARecoilCharacter::GetWindowLooks(const TArray<int32>& Offer) const
 {
-	// a window that grows what you have wears a medallion with the level it brings: taken once, it offers II
+	TArray<FCardLook> Looks;
+
 	for (const int32 CardIndex : Offer)
 	{
-		OutPictures.Add(UpgradePool[CardIndex].Picture);
+		const FUpgradeCard& Card = UpgradePool[CardIndex];
 
+		FCardLook Look;
+		Look.Frame = Card.bMutation ? FleshFrame : GunFrame;
+		Look.Icon = bShowIcons && Card.Icon ? Card.Icon.Get() : UnknownIcon.Get();
+		Look.Name = Card.Name;
+		Look.Plus = Card.Plus;
+		Look.Cost = Card.Cost;
+		Look.bMutation = Card.bMutation;
+
+		// a window that grows what you have wears a medallion with the level it brings: taken once, it offers II
 		const int32 RankIndex = TakenTimes[CardIndex] - 1;
-		OutRanks.Add(RankPictures.IsValidIndex(RankIndex) ? RankPictures[RankIndex].Get() : nullptr);
+		Look.Rank = RankPictures.IsValidIndex(RankIndex) ? RankPictures[RankIndex].Get() : nullptr;
+
+		Looks.Add(Look);
 	}
+
+	return Looks;
 }
 
 void ARecoilCharacter::OfferUpgrades()
@@ -759,12 +773,15 @@ void ARecoilCharacter::OfferUpgrades()
 	ShownThisChoice = Offer;
 	RerollsLeft = RerollsPerChoice;
 
-	TArray<UTexture2D*> Pictures;
-	TArray<UTexture2D*> Ranks;
-	GetWindowArt(Offer, Pictures, Ranks);
+	FCardStyle Style;
+	Style.Material = CardMaterial;
+	Style.BreakSound = WindowBreakSound;
+	Style.TitleFont = MenuArt.TitleFont;
+	Style.TextFont = MenuArt.TextFont;
+	Style.CostStrip = CostStrip;
 
 	UpgradeScreen = CreateWidget<UUpgradeScreen>(PlayerController, UUpgradeScreen::StaticClass());
-	UpgradeScreen->Open(this, CardMaterial, WindowBreakSound, Pictures, Ranks, Offer);
+	UpgradeScreen->Open(this, Style, GetWindowLooks(Offer), Offer);
 	UpgradeScreen->SetRerolls(RerollsLeft, GetRerollPicture(RerollsLeft));
 	UpgradeScreen->AddToViewport(10);
 
@@ -807,11 +824,7 @@ void ARecoilCharacter::RerollOffer()
 	CurrentOffer = Offer;
 	ShownThisChoice.Append(Offer);
 
-	TArray<UTexture2D*> Pictures;
-	TArray<UTexture2D*> Ranks;
-	GetWindowArt(Offer, Pictures, Ranks);
-
-	UpgradeScreen->Reroll(Pictures, Ranks, Offer);
+	UpgradeScreen->Reroll(GetWindowLooks(Offer), Offer);
 	UpgradeScreen->SetRerolls(RerollsLeft, GetRerollPicture(RerollsLeft));
 }
 
