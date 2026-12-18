@@ -42,11 +42,11 @@ struct FCandleArt
 
 	/** Size of the candle canvas on a 1080p screen */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Candles")
-	FVector2D GroupSize = FVector2D(180.0f, 210.0f);
+	FVector2D GroupSize = FVector2D(265.0f, 210.0f);
 
 	/** Bottom middle of the candle canvas, from the bottom middle of the screen: standing on the tube, just right of the bulb */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Candles")
-	FVector2D GroupPosition = FVector2D(-150.0f, -86.0f);
+	FVector2D GroupPosition = FVector2D(-107.5f, -86.0f);
 
 	/** Full screen cracks, one per corner: bottom left, top right, top left, bottom right */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hurt")
@@ -69,8 +69,11 @@ class BB_API UCandleHUD : public UUserWidget
 
 public:
 
-	/** Makes the pictures. Call once, before it goes on screen */
-	void Setup(const FCandleArt& InArt, int32 InLit);
+	/** Makes the pictures. Call once, before it goes on screen. Shown = how many candles stand (the rest wait for upgrades) */
+	void Setup(const FCandleArt& InArt, int32 InLit, int32 InShown);
+
+	/** How many candles stand on the thermometer. A new one appears unlit: light it with SetLit */
+	void SetShown(int32 InShown);
 
 	/** How many candles burn now. Going down puffs them out, going up lights them */
 	void SetLit(int32 InLit);
@@ -100,6 +103,9 @@ protected:
 	TObjectPtr<UCanvasPanel> Group;
 
 	UPROPERTY(Transient)
+	TArray<TObjectPtr<UImage>> CandleImages;
+
+	UPROPERTY(Transient)
 	TArray<TObjectPtr<UImage>> FlameImages;
 
 	UPROPERTY(Transient)
@@ -118,6 +124,7 @@ protected:
 	TObjectPtr<UImage> Flash;
 
 	int32 Lit = 0;
+	int32 Shown = 0;
 
 	/** Per candle: seconds since it went out (smoke rises), and since it was lit (the flame pops up) */
 	TArray<float> OutAge;

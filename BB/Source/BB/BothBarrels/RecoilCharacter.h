@@ -380,6 +380,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Mutations|Gecko", meta = (ClampMin = 0, Units = "Seconds"))
 	float GeckoRestick = 0.3f;
 
+	/** Tallow: one more candle, the fat makes you heavier: gravity grows by this */
+	UPROPERTY(EditAnywhere, Category="Mutations|Tallow", meta = (ClampMin = 0))
+	float TallowGravity = 0.1f;
+
 	/** Bat wings: gravity is multiplied by this */
 	UPROPERTY(EditAnywhere, Category="Mutations|Bat Wings", meta = (ClampMin = 0.1, ClampMax = 1))
 	float BatWingsGravity = 0.75f;

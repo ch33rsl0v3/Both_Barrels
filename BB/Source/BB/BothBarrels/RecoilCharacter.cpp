@@ -650,6 +650,12 @@ TArray<int32> ARecoilCharacter::BuildOffer(const TArray<int32>& Skip) const
 			continue;
 		}
 
+		// no more candles than the HUD has pictures for
+		if (Card.Kind == EUpgradeKind::Tallow && MaxCandles >= CandleArt.Candles.Num())
+		{
+			continue;
+		}
+
 		// windows the lizard tail just dropped don't grow back on the same level
 		if (Skip.Contains(Index))
 		{
@@ -977,6 +983,19 @@ void ARecoilCharacter::ApplyUpgrade(const FUpgradeCard& Card)
 		}
 		break;
 
+	case EUpgradeKind::Tallow:
+		// one more candle, burning at once; the fat makes you heavier
+		MaxCandles = FMath::Min(MaxCandles + 1, FMath::Max(CandleArt.Candles.Num(), 1));
+		Candles = FMath::Min(Candles + 1, MaxCandles);
+		FlyGravityScale += TallowGravity;
+
+		if (CandleHUD)
+		{
+			CandleHUD->SetShown(MaxCandles);
+			CandleHUD->SetLit(Candles);
+		}
+		break;
+
 	case EUpgradeKind::ExplosiveShot:
 		// pellets burst where they land, bigger every level; bursts close by throw you too
 		if (Shotgun)
@@ -1068,7 +1087,7 @@ void ARecoilCharacter::ShowCandles(APlayerController* PlayerController)
 	}
 
 	CandleHUD = CreateWidget<UCandleHUD>(PlayerController, UCandleHUD::StaticClass());
-	CandleHUD->Setup(CandleArt, Candles);
+	CandleHUD->Setup(CandleArt, Candles, MaxCandles);
 	CandleHUD->AddToViewport(1);
 }
 

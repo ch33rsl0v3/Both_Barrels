@@ -24,7 +24,8 @@ enum class EUpgradeKind : uint8
 	Buckshot,
 	LeadShot,
 	DragonsBreath,
-	FrostShells
+	FrostShells,
+	Tallow
 };
 
 /** One stained-glass window in the level-up offer */

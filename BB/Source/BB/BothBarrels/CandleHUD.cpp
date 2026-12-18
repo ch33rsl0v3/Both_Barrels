@@ -29,12 +29,13 @@ namespace CandleFeel
 	constexpr float BoilInterval = 0.09f;
 }
 
-void UCandleHUD::Setup(const FCandleArt& InArt, int32 InLit)
+void UCandleHUD::Setup(const FCandleArt& InArt, int32 InLit, int32 InShown)
 {
 	Art = InArt;
 
 	const int32 Count = Art.Candles.Num();
-	Lit = FMath::Clamp(InLit, 0, Count);
+	Shown = FMath::Clamp(InShown, 0, Count);
+	Lit = FMath::Clamp(InLit, 0, Shown);
 
 	Root = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Root"));
 	WidgetTree->RootWidget = Root;
@@ -65,9 +66,11 @@ void UCandleHUD::Setup(const FCandleArt& InArt, int32 InLit)
 	GroupSlot->SetSize(Art.GroupSize);
 
 	// wax, then the holder's cups over the bottoms, then what burns on the wicks
-	for (UTexture2D* Candle : Art.Candles)
+	for (int32 Index = 0; Index < Count; ++Index)
 	{
-		AddLayer(Candle);
+		UImage* Wax = AddLayer(Art.Candles[Index]);
+		Wax->SetVisibility(Index < Shown ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+		CandleImages.Add(Wax);
 	}
 
 	if (Art.Holder)
@@ -82,7 +85,7 @@ void UCandleHUD::Setup(const FCandleArt& InArt, int32 InLit)
 		SmokeImages.Add(Smoke);
 
 		UImage* Ember = AddLayer(Art.Embers.IsValidIndex(Index) ? Art.Embers[Index].Get() : nullptr);
-		Ember->SetVisibility(Index < Lit ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible);
+		Ember->SetVisibility(Index < Lit || Index >= Shown ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible);
 		EmberImages.Add(Ember);
 
 		UImage* FlameImage = AddLayer(Frame(Art.Flames, Count, Index, 0));
@@ -144,11 +147,38 @@ UTexture2D* UCandleHUD::Frame(const TArray<TObjectPtr<UTexture2D>>& Frames, int3
 	return Frames[Candle * PerCandle + FrameIndex % PerCandle].Get();
 }
 
+void UCandleHUD::SetShown(int32 InShown)
+{
+	InShown = FMath::Clamp(InShown, 0, CandleImages.Num());
+
+	for (int32 Index = 0; Index < CandleImages.Num(); ++Index)
+	{
+		const bool bStands = Index < InShown;
+		CandleImages[Index]->SetVisibility(bStands ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+
+		if (!bStands)
+		{
+			FlameImages[Index]->SetVisibility(ESlateVisibility::Hidden);
+			EmberImages[Index]->SetVisibility(ESlateVisibility::Hidden);
+			SmokeImages[Index]->SetRenderOpacity(0.0f);
+		}
+		else if (Index >= Shown)
+		{
+			// a new candle: it stands there cold, with a dark wick, until it is lit
+			EmberImages[Index]->SetVisibility(ESlateVisibility::HitTestInvisible);
+		}
+	}
+
+	Shown = InShown;
+	Lit = FMath::Min(Lit, Shown);
+	ShakeLeft = CandleFeel::ShakeTime;
+}
+
 void UCandleHUD::SetLit(int32 InLit)
 {
-	InLit = FMath::Clamp(InLit, 0, FlameImages.Num());
+	InLit = FMath::Clamp(InLit, 0, Shown);
 
-	for (int32 Index = 0; Index < FlameImages.Num(); ++Index)
+	for (int32 Index = 0; Index < Shown; ++Index)
 	{
 		const bool bWas = Index < Lit;
 		const bool bNow = Index < InLit;
