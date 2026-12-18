@@ -29,9 +29,10 @@ void UBossTitle::Open(const FMenuArt& Art, const FText& Name)
 
 	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	UCanvasPanelSlot* ColumnSlot = Root->AddChildToCanvas(Column);
-	ColumnSlot->SetAnchors(FAnchors(0.5f, 0.0f));
-	ColumnSlot->SetAlignment(FVector2D(0.5f, 0.0f));
-	ColumnSlot->SetPosition(FVector2D(0.0f, 110.0f));
+	// low on the screen: the boss comes in through the window above, the name must not cover it
+	ColumnSlot->SetAnchors(FAnchors(0.5f, 0.6f));
+	ColumnSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+	ColumnSlot->SetPosition(FVector2D::ZeroVector);
 	ColumnSlot->SetAutoSize(true);
 
 	auto MakeText = [this, &Art](const FText& Text, UFont* Font, float Size, const FLinearColor& Color)
@@ -42,7 +43,8 @@ void UBossTitle::Open(const FMenuArt& Art, const FText& Name)
 		if (Font)
 		{
 			FSlateFontInfo Info(Font, Size);
-			Info.OutlineSettings.OutlineSize = Size >= 60.0f ? 4 : 2;
+			// a thick ink rim: the name sits over red glass, red letters alone would sink into it
+			Info.OutlineSettings.OutlineSize = Size >= 60.0f ? 8 : 4;
 			Info.OutlineSettings.OutlineColor = TitleLook::Ink;
 			Block->SetFont(Info);
 		}
@@ -53,8 +55,8 @@ void UBossTitle::Open(const FMenuArt& Art, const FText& Name)
 		return Block;
 	};
 
-	Line = MakeText(NSLOCTEXT("BossTitle", "Line", "the glass breaks"), Art.TextFont, 30.0f, TitleLook::Bone);
-	Title = MakeText(Name, Art.TitleFont, 130.0f, TitleLook::Blood);
+	Line = MakeText(NSLOCTEXT("BossTitle", "Line", "the glass breaks"), Art.TextFont, 42.0f, TitleLook::Bone);
+	Title = MakeText(Name, Art.TitleFont, 130.0f, TitleLook::Bone);
 	Column->AddChildToVerticalBox(Line)->SetHorizontalAlignment(HAlign_Center);
 	Column->AddChildToVerticalBox(Title)->SetHorizontalAlignment(HAlign_Center);
 

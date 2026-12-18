@@ -62,7 +62,7 @@ void UDeathScreen::Open(ARecoilCharacter* InPlayer, const FMenuArt& InArt, const
 
 	Column->AddChildToVerticalBox(WidgetTree->ConstructWidget<USpacer>())->SetPadding(FMargin(0.0f, 24.0f));
 
-	Prompt = MakeText(NSLOCTEXT("DeathScreen", "Prompt", "click to climb again"), false, 30.0f, DeathLook::Blood);
+	Prompt = MakeText(NSLOCTEXT("DeathScreen", "Prompt", "click to climb again"), false, 34.0f, DeathLook::Bone);
 	Prompt->SetRenderOpacity(0.0f);
 	Column->AddChildToVerticalBox(Prompt)->SetHorizontalAlignment(HAlign_Center);
 

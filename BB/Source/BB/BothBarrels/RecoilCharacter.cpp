@@ -1286,6 +1286,15 @@ void ARecoilCharacter::OpenDeathScreen()
 	DeathScreen->Open(this, MenuArt, Lines);
 	DeathScreen->AddToViewport(30);
 
+	// the burnt-out candles and the thermometer would show through the veil and cross the lines
+	for (UUserWidget* Hud : { static_cast<UUserWidget*>(CandleHUD.Get()), static_cast<UUserWidget*>(Thermometer.Get()) })
+	{
+		if (Hud)
+		{
+			Hud->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
+
 	FInputModeUIOnly InputMode;
 	InputMode.SetWidgetToFocus(DeathScreen->TakeWidget());
 	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
