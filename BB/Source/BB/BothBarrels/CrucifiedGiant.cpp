@@ -2,6 +2,7 @@
 
 #include "CrucifiedGiant.h"
 #include "BloodSubsystem.h"
+#include "CreatureEffects.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
@@ -23,6 +24,8 @@ ACrucifiedGiant::ACrucifiedGiant()
 
 	Cross = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Cross"));
 	Cross->SetupAttachment(Root);
+
+	Effects = CreateDefaultSubobject<UCreatureEffects>(TEXT("Effects"));
 
 	// thin wrapped chains: shots hit them, but pawns slide past instead of snagging
 	ChainWraps = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ChainWraps"));
@@ -69,6 +72,9 @@ void ACrucifiedGiant::OnConstruction(const FTransform& Transform)
 void ACrucifiedGiant::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// the body burns and freezes, the cross and chains stay as they are
+	Effects->SetParts({ Body });
 
 	// a copy of the level (play in editor) keeps the links but not this list: find them again by their number
 	if (ChainLinks.Num() == 0)

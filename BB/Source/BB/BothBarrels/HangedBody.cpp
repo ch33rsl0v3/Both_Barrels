@@ -2,11 +2,30 @@
 
 #include "HangedBody.h"
 #include "BloodSubsystem.h"
+#include "CreatureEffects.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "NiagaraFunctionLibrary.h"
+
+AHangedBody::AHangedBody()
+{
+	Effects = CreateDefaultSubobject<UCreatureEffects>(TEXT("Effects"));
+}
+
+void AHangedBody::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// only the body burns and freezes, not the chain it hangs on
+	Effects->SetParts({ GetHoop() });
+}
+
+bool AHangedBody::IsHeldStill() const
+{
+	return Effects && Effects->IsFrozen();
+}
 
 float AHangedBody::TakeDamage(float Damage, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {

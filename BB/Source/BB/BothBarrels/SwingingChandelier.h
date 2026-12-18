@@ -170,4 +170,7 @@ protected:
 
 	/** One small step of the simulation */
 	void Step(float DeltaSeconds);
+
+	/** Held where it is, frozen in ice say: it doesn't swing on until let go */
+	virtual bool IsHeldStill() const { return false; }
 };

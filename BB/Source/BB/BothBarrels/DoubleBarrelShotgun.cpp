@@ -13,6 +13,7 @@
 #include "CubeChunk.h"
 #include "PelletTracers.h"
 #include "LightningBolts.h"
+#include "CreatureEffects.h"
 #include "BlastBalls.h"
 #include "CubeEnemy.h"
 #include "BloodSubsystem.h"
@@ -25,6 +26,27 @@
 #endif
 #include "NiagaraFunctionLibrary.h"
 #include "Kismet/GameplayStatics.h"
+
+namespace
+{
+	/** A widow, hanged body or giant that fire, ice and bolts can reach right now */
+	bool IsChainCreature(const AActor* Actor)
+	{
+		const UCreatureEffects* Creature = Actor ? Actor->FindComponentByClass<UCreatureEffects>() : nullptr;
+		return Creature && Creature->IsReachable();
+	}
+
+	/** Where a bolt lands: a skull's middle, a creature's body */
+	FVector StrikePoint(const AActor* Actor)
+	{
+		if (const UCreatureEffects* Creature = Actor->FindComponentByClass<UCreatureEffects>())
+		{
+			return Creature->GetStrikePoint();
+		}
+
+		return Actor->GetActorLocation();
+	}
+}
 
 ADoubleBarrelShotgun::ADoubleBarrelShotgun()
 {
@@ -212,10 +234,11 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 
 	Blast(BlastPoints, Controller);
 
-	// fire and ice: once per skull per shot, however many pellets it took
+	// fire and ice: once per skull or creature per shot, however many pellets it took
 	if (BurnDamage > 0.0f || FreezeChance > 0.0f)
 	{
 		TSet<ACubeEnemy*> Touched;
+		TSet<UCreatureEffects*> TouchedCreatures;
 
 		for (const FHitResult& Hit : Hits)
 		{
@@ -223,6 +246,20 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 			{
 				Touched.Add(Enemy);
 			}
+			else if (UCreatureEffects* Creature = Hit.GetActor() ? Hit.GetActor()->FindComponentByClass<UCreatureEffects>() : nullptr; Creature && Creature->IsReachable())
+			{
+				TouchedCreatures.Add(Creature);
+			}
+		}
+
+		for (UCreatureEffects* Creature : TouchedCreatures)
+		{
+			if (FreezeChance > 0.0f && FMath::FRand() < FreezeChance)
+			{
+				Creature->Freeze(FreezeTime);
+			}
+
+			Creature->Ignite(BurnDamage, BurnTime, Controller);
 		}
 
 		for (ACubeEnemy* Enemy : Touched)
@@ -243,7 +280,7 @@ int32 ADoubleBarrelShotgun::FireBarrels(int32 Barrels)
 
 		for (const FHitResult& Hit : Hits)
 		{
-			if (Cast<ACubeEnemy>(Hit.GetActor()))
+			if (Cast<ACubeEnemy>(Hit.GetActor()) || IsChainCreature(Hit.GetActor()))
 			{
 				Struck.AddUnique(Hit.GetActor());
 			}
@@ -363,16 +400,37 @@ void ADoubleBarrelShotgun::ChainLightning(TArray<AActor*> Struck, AController* C
 	WallParams.AddIgnoredActor(this);
 	WallParams.AddIgnoredActor(GetOwner());
 
-	// every skull alive, gathered once for the whole shot
-	TArray<ACubeEnemy*> Alive;
+	// every skull alive and every creature that takes effects, gathered once for the whole shot.
+	// Enemies (skulls, the widow) come first; bodies and the giant only carry a bolt when no enemy is in reach
+	TArray<AActor*> Enemies;
+	TArray<AActor*> Others;
 
 	for (TActorIterator<ACubeEnemy> It(World); It; ++It)
 	{
 		if (!It->IsDead())
 		{
-			Alive.Add(*It);
+			Enemies.Add(*It);
 		}
 	}
+
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		if (const UCreatureEffects* Creature = It->FindComponentByClass<UCreatureEffects>(); Creature && Creature->IsReachable())
+		{
+			(Creature->bEnemy ? Enemies : Others).Add(*It);
+		}
+	}
+
+	auto IsAlive = [](const AActor* Actor)
+	{
+		if (const ACubeEnemy* Enemy = Cast<ACubeEnemy>(Actor))
+		{
+			return !Enemy->IsDead();
+		}
+
+		const UCreatureEffects* Creature = Actor->FindComponentByClass<UCreatureEffects>();
+		return Creature && Creature->IsReachable();
+	};
 
 	// the skulls the shot hit start the chains; a skull is struck once per shot, so chains don't loop between two
 	const int32 Seeds = Struck.Num();
@@ -384,32 +442,47 @@ void ADoubleBarrelShotgun::ChainLightning(TArray<AActor*> Struck, AController* C
 
 		for (int32 Jump = 0; Jump < ChainJumps && Current; ++Jump)
 		{
-			ACubeEnemy* Next = nullptr;
-			float NextDistance = FMath::Square(ChainRange);
+			AActor* Next = nullptr;
+			const FVector From = StrikePoint(Current);
 
-			for (ACubeEnemy* Enemy : Alive)
+			for (const TArray<AActor*>* Pool : { &Enemies, &Others })
 			{
-				if (Enemy->IsDead() || Struck.Contains(Enemy))
+				float NextDistance = FMath::Square(ChainRange);
+
+				for (AActor* Candidate : *Pool)
 				{
-					continue;
+					if (!IsValid(Candidate) || Struck.Contains(Candidate) || !IsAlive(Candidate))
+					{
+						continue;
+					}
+
+					const FVector To = StrikePoint(Candidate);
+					const float Distance = FVector::DistSquared(From, To);
+
+					if (Distance >= NextDistance)
+					{
+						continue;
+					}
+
+					// the bodies and the giant are static meshes themselves: the bolt must not stop on its own ends
+					FCollisionQueryParams Params = WallParams;
+					Params.AddIgnoredActor(Current);
+					Params.AddIgnoredActor(Candidate);
+					FHitResult Wall;
+
+					if (World->LineTraceSingleByObjectType(Wall, From, To, FCollisionObjectQueryParams(ECC_WorldStatic), Params))
+					{
+						continue;
+					}
+
+					Next = Candidate;
+					NextDistance = Distance;
 				}
 
-				const float Distance = FVector::DistSquared(Current->GetActorLocation(), Enemy->GetActorLocation());
-
-				if (Distance >= NextDistance)
+				if (Next)
 				{
-					continue;
+					break;
 				}
-
-				FHitResult Wall;
-
-				if (World->LineTraceSingleByObjectType(Wall, Current->GetActorLocation(), Enemy->GetActorLocation(), FCollisionObjectQueryParams(ECC_WorldStatic), WallParams))
-				{
-					continue;
-				}
-
-				Next = Enemy;
-				NextDistance = Distance;
 			}
 
 			if (!Next)
@@ -421,7 +494,7 @@ void ADoubleBarrelShotgun::ChainLightning(TArray<AActor*> Struck, AController* C
 
 			if (Bolts)
 			{
-				Bolts->Strike(Current->GetActorLocation(), Next->GetActorLocation());
+				Bolts->Strike(From, StrikePoint(Next));
 			}
 
 			UGameplayStatics::ApplyDamage(Next, ChainDamage, Controller, this, nullptr);

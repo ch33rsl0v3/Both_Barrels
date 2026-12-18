@@ -20,6 +20,7 @@
 #include "Kismet/KismetRenderingLibrary.h"
 #include "UpgradeScreen.h"
 #include "BloodThermometer.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Blueprint/UserWidget.h"
 #include "GameFramework/PlayerController.h"
 #include "BBGameUserSettings.h"
@@ -1286,10 +1287,14 @@ void ARecoilCharacter::OpenDeathScreen()
 	DeathScreen->Open(this, MenuArt, Lines);
 	DeathScreen->AddToViewport(30);
 
-	// the burnt-out candles and the thermometer would show through the veil and cross the lines
-	for (UUserWidget* Hud : { static_cast<UUserWidget*>(CandleHUD.Get()), static_cast<UUserWidget*>(Thermometer.Get()) })
+	// the whole HUD (candles, thermometer, crosshair, shells) would show through the veil and cross the lines;
+	// the run restarts by reloading the level, so nothing has to be shown again
+	TArray<UUserWidget*> Widgets;
+	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(this, Widgets, UUserWidget::StaticClass(), true);
+
+	for (UUserWidget* Hud : Widgets)
 	{
-		if (Hud)
+		if (Hud && Hud != DeathScreen)
 		{
 			Hud->SetVisibility(ESlateVisibility::Collapsed);
 		}

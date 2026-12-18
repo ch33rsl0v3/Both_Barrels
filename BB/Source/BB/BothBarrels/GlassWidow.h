@@ -8,6 +8,7 @@
 
 class UStaticMeshComponent;
 class UBoxComponent;
+class UCreatureEffects;
 class UMaterialInstanceDynamic;
 class UNiagaraSystem;
 class USoundBase;
@@ -92,6 +93,10 @@ class BB_API AGlassWidow : public AActor
 	/** The saint's face at the front */
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UStaticMeshComponent> Mask;
+
+	/** Fire and ice from the shotgun's mutations; frozen, it stops on the wall and its attack waits */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UCreatureEffects> Effects;
 
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TArray<TObjectPtr<UStaticMeshComponent>> Femurs;

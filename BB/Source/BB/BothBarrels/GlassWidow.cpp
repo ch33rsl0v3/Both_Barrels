@@ -3,6 +3,7 @@
 #include "GlassWidow.h"
 #include "BloodClot.h"
 #include "BossTitle.h"
+#include "CreatureEffects.h"
 #include "RecoilCharacter.h"
 #include "TowerZone.h"
 #include "Components/BoxComponent.h"
@@ -64,6 +65,10 @@ AGlassWidow::AGlassWidow()
 	Rose = MakePart(TEXT("Rose"));
 	Mask = MakePart(TEXT("Mask"));
 
+	Effects = CreateDefaultSubobject<UCreatureEffects>(TEXT("Effects"));
+	Effects->bEnemy = true;
+	Effects->FreezeScale = 0.5f;
+
 	for (int32 Leg = 0; Leg < 8; ++Leg)
 	{
 		Femurs.Add(MakePart(*FString::Printf(TEXT("Femur%d"), Leg)));
@@ -120,6 +125,20 @@ void AGlassWidow::BeginPlay()
 	Super::BeginPlay();
 
 	Health = MaxHealth;
+
+	// the body burns and freezes, the webs don't
+	TArray<UPrimitiveComponent*> EffectParts = { Body, Rose, Mask };
+
+	for (int32 Leg = 0; Leg < Femurs.Num(); ++Leg)
+	{
+		EffectParts.Add(Femurs[Leg]);
+		EffectParts.Add(Tibias[Leg]);
+	}
+
+	Effects->SetParts(EffectParts);
+
+	// behind its window it is out of reach of fire, ice and bolts until it comes out
+	Effects->SetReachable(false);
 
 	RoseGlass = Rose->CreateDynamicMaterialInstance(0);
 	MaskGlass = Mask->CreateDynamicMaterialInstance(0);
@@ -507,6 +526,13 @@ void AGlassWidow::Tick(float DeltaSeconds)
 		}
 	}
 
+	// frozen to the wall: it doesn't crawl, and an attack it was gathering waits for the thaw
+	if (Effects->IsFrozen() && (State == EWidowState::Crawl || State == EWidowState::WindUp))
+	{
+		StateTime -= DeltaSeconds;
+		return;
+	}
+
 	switch (State)
 	{
 	case EWidowState::Entrance:
@@ -536,6 +562,7 @@ void AGlassWidow::Tick(float DeltaSeconds)
 			PlantAllFeet();
 			PickCrawlTarget();
 			AttackCooldown = 2.0f;
+			Effects->SetReachable(true);
 		}
 		break;
 	}
@@ -1014,6 +1041,7 @@ void AGlassWidow::Die()
 {
 	State = EWidowState::Dying;
 	StateTime = 0.0f;
+	Effects->SetReachable(false);
 
 	// the eye bursts, the rest of the rose with it
 	const FVector Eye = GetActorTransform().TransformPosition(EyeLocal);

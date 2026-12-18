@@ -6,6 +6,7 @@
 #include "SwingingChandelier.h"
 #include "HangedBody.generated.h"
 
+class UCreatureEffects;
 class UMaterialInterface;
 class UNiagaraSystem;
 class USoundBase;
@@ -57,7 +58,17 @@ protected:
 	/** One spray and one sound per shot, not per pellet */
 	uint64 LastBleedFrame = 0;
 
+	/** Burns and freezes; frozen, it hangs still */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<UCreatureEffects> Effects;
+
+	virtual void BeginPlay() override;
+
+	virtual bool IsHeldStill() const override;
+
 public:
+
+	AHangedBody();
 
 	virtual float TakeDamage(float Damage, const FDamageEvent& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 

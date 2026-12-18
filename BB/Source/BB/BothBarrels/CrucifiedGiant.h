@@ -31,6 +31,10 @@ class ACrucifiedGiant : public AActor
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UStaticMeshComponent> Cross;
 
+	/** Burns and freezes like the skulls */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<class UCreatureEffects> Effects;
+
 	/** The chains wrapped round wrists, chest and ankles: fixed */
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UStaticMeshComponent> ChainWraps;

@@ -118,6 +118,12 @@ void ASwingingChandelier::Tick(float DeltaSeconds)
 
 void ASwingingChandelier::Step(float DeltaSeconds)
 {
+	if (IsHeldStill())
+	{
+		Speed = FVector2D::ZeroVector;
+		return;
+	}
+
 	const float Omega = 2.0f * PI / SwingPeriod;
 
 	// gravity pulls it back under the pivot, the player's weight leans it over
