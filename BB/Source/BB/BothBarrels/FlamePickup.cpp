@@ -65,7 +65,7 @@ void AFlamePickup::Tick(float DeltaSeconds)
 	Age += DeltaSeconds;
 
 	// once it is after the player it doesn't burn out on the way
-	if (Age >= Life && !bChasing)
+	if (Life > 0.0f && Age >= Life && !bChasing)
 	{
 		Destroy();
 		return;
@@ -137,7 +137,7 @@ void AFlamePickup::Tick(float DeltaSeconds)
 
 	// the last two seconds it blinks, faster and faster
 	const float Left = Life - Age;
-	Sprite->SetVisibility(bChasing || Left > 2.0f || FMath::Fmod(Left * (6.0f + (2.0f - Left) * 5.0f), 1.0f) > 0.35f);
+	Sprite->SetVisibility(Life <= 0.0f || bChasing || Left > 2.0f || FMath::Fmod(Left * (6.0f + (2.0f - Left) * 5.0f), 1.0f) > 0.35f);
 }
 
 void AFlamePickup::Take(ARecoilCharacter* Player)

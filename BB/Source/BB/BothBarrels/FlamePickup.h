@@ -67,9 +67,9 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Flame", meta = (ClampMin = 0, Units = "CentimetersPerSecondSquared"))
 	float MagnetAcceleration = 2500.0f;
 
-	/** Seconds it stays; the last two it blinks */
-	UPROPERTY(EditAnywhere, Category="Flame", meta = (ClampMin = 1, Units = "Seconds"))
-	float Life = 12.0f;
+	/** Seconds it stays, the last two it blinks; 0 = waits until it is taken */
+	UPROPERTY(EditAnywhere, Category="Flame", meta = (ClampMin = 0, Units = "Seconds"))
+	float Life = 0.0f;
 
 	/** Seconds per boil frame */
 	UPROPERTY(EditAnywhere, Category="Flame", meta = (ClampMin = 0.01, Units = "Seconds"))
