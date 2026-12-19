@@ -340,6 +340,14 @@ bool ACubeEnemy::CanAttack(const ARecoilCharacter* Player) const
 	return !GetWorld()->LineTraceSingleByChannel(Hit, Location, Target, ECC_Visibility, Params) || Hit.GetActor() == Player;
 }
 
+void ACubeEnemy::WarnPlayer(float Charge) const
+{
+	if (UBloodSubsystem* Blood = GetWorld()->GetSubsystem<UBloodSubsystem>())
+	{
+		Blood->Threaten(this, Charge);
+	}
+}
+
 void ACubeEnemy::SetPhase(EAttackPhase NewPhase)
 {
 	// the place among the attackers is held through the wind-up and the strike only
@@ -431,6 +439,7 @@ bool ACubeEnemy::UpdateAttack(float DeltaSeconds)
 
 		const float Alpha = FMath::Clamp(PhaseTime / WindUpTime, 0.0f, 1.0f);
 		const FVector ToPlayer = (Player->GetActorLocation() - GetActorLocation()).GetSafeNormal();
+		WarnPlayer(Alpha);
 
 		// it stops wandering and stares; a rammer pulls back first, like a fist
 		const FVector Want = Attack == ESkullAttack::Ram ? -ToPlayer * RamPullBack : FVector::ZeroVector;
@@ -480,6 +489,12 @@ bool ACubeEnemy::UpdateAttack(float DeltaSeconds)
 	{
 		const FVector From = GetActorLocation();
 		Velocity = StrikeDirection * RamSpeed;
+
+		// once it has flown past, it is no threat any more
+		if (Player && FVector::DotProduct(Player->GetActorLocation() - From, StrikeDirection) > 0.0f)
+		{
+			WarnPlayer(1.0f);
+		}
 
 		FHitResult Hit;
 		AddActorWorldOffset(Velocity * DeltaSeconds, true, &Hit);

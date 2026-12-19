@@ -119,3 +119,19 @@ void UBloodSubsystem::AddChunk(AActor* Chunk)
 		Chunks.RemoveAt(0);
 	}
 }
+
+void UBloodSubsystem::Threaten(const AActor* Source, float Charge)
+{
+	Threats.RemoveAll([](const FThreat& Threat) { return !Threat.Source.IsValid() || !Threat.IsFresh(); });
+
+	FThreat* Threat = Threats.FindByPredicate([Source](const FThreat& Other) { return Other.Source == Source; });
+
+	if (!Threat)
+	{
+		Threat = &Threats.AddDefaulted_GetRef();
+		Threat->Source = Source;
+	}
+
+	Threat->Charge = FMath::Clamp(Charge, 0.0f, 1.0f);
+	Threat->Frame = GFrameCounter;
+}

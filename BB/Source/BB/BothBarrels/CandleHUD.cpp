@@ -41,6 +41,11 @@ namespace CandleFeel
 	constexpr float ShakeTime = 0.3f;
 	constexpr float ShakeSize = 6.0f;
 
+	// a candle lit again: the whole group swells, a warm flash over the screen
+	constexpr float HealTime = 0.45f;
+	constexpr float HealSwell = 0.35f;
+	constexpr float HealFlash = 0.22f;
+
 	// the drawn lines boil like the crosshair, the flames a bit faster
 	constexpr float BoilInterval = 0.09f;
 }
@@ -80,6 +85,9 @@ void UCandleHUD::Setup(const FCandleArt& InArt, int32 InLit, int32 InShown)
 	GroupSlot->SetAlignment(FVector2D(0.5f, 1.0f));
 	GroupSlot->SetPosition(Art.GroupPosition);
 	GroupSlot->SetSize(Art.GroupSize);
+
+	// it swells up from where the candles stand
+	Group->SetRenderTransformPivot(FVector2D(0.5f, 1.0f));
 
 	// wax, then the holder's cups over the bottoms, then what burns on the wicks
 	for (int32 Index = 0; Index < Count; ++Index)
@@ -194,6 +202,11 @@ void UCandleHUD::SetLit(int32 InLit)
 {
 	InLit = FMath::Clamp(InLit, 0, Shown);
 
+	if (InLit > Lit)
+	{
+		HealAge = 0.0f;
+	}
+
 	for (int32 Index = 0; Index < Shown; ++Index)
 	{
 		const bool bWas = Index < Lit;
@@ -228,6 +241,7 @@ void UCandleHUD::Crack(int32 Corner)
 	}
 
 	FlashAge = 0.0f;
+	HealAge = 10.0f;
 	ShakeLeft = CandleFeel::ShakeTime;
 }
 
@@ -311,7 +325,13 @@ void UCandleHUD::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	}
 
 	FlashAge += DeltaSeconds;
-	Fade(Flash, FlashAge < FlashLife ? FlashStrength * (1.0f - FlashAge / FlashLife) : 0.0f);
+	HealAge += DeltaSeconds;
+
+	// one flash layer for both: white for a hit, candle gold for a healed candle
+	const float Heal = HealAge < HealTime ? 1.0f - HealAge / HealTime : 0.0f;
+	Flash->SetColorAndOpacity(Heal > 0.0f ? FLinearColor(1.0f, 0.45f, 0.06f) : FLinearColor(1.0f, 0.97f, 0.9f));
+	Fade(Flash, FlashAge < FlashLife ? FlashStrength * (1.0f - FlashAge / FlashLife) : HealFlash * Heal);
+	Group->SetRenderScale(FVector2D(1.0f + HealSwell * FMath::Sin(Heal * PI)));
 
 	// one candle left: the edges go red and pulse like a heartbeat
 	const float Beat = FMath::Pow(FMath::Abs(FMath::Sin(Clock * 2.6f)), 6.0f);

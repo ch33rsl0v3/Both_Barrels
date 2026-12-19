@@ -2,6 +2,7 @@
 
 #include "GlassWidow.h"
 #include "BloodClot.h"
+#include "BloodSubsystem.h"
 #include "BossTitle.h"
 #include "CreatureEffects.h"
 #include "RecoilCharacter.h"
@@ -612,6 +613,8 @@ void AGlassWidow::Tick(float DeltaSeconds)
 		const float WindUp = Attack == EWidowAttack::Leap ? LeapWindUp : FanWindUp;
 		const float Alpha = FMath::Clamp(StateTime / (WindUp / (Phase >= 3 ? LastPhaseSpeed : 1.0f)), 0.0f, 1.0f);
 
+		WarnPlayer(Alpha);
+
 		// it presses down against the wall and trembles; for a leap it sinks lower
 		Hover = BodyHover * (1.0f - (Attack == EWidowAttack::Leap ? 0.45f : 0.2f) * Alpha);
 		FTransform TM = BodyTransform(Hover);
@@ -660,6 +663,11 @@ void AGlassWidow::Tick(float DeltaSeconds)
 		const FQuat Rotation = FQuat::Slerp(LeapFrom.GetRotation(), LeapTo.GetRotation(), FMath::SmoothStep(0.2f, 0.8f, Alpha));
 		SetActorLocationAndRotation(Location, Rotation);
 		UpdateLegs(DeltaSeconds, Alpha < 0.85f);
+
+		if (!bLeapHit && Player && FVector::DotProduct(Player->GetActorLocation() - Location, LeapTo.GetLocation() - LeapFrom.GetLocation()) > 0.0f)
+		{
+			WarnPlayer(1.0f);
+		}
 
 		// it flies through the player: one candle
 		if (!bLeapHit && Player && FVector::Dist(Player->GetActorLocation(), Location) < LeapHitRadius)
@@ -778,6 +786,14 @@ void AGlassWidow::UpdateEntranceShot(ARecoilCharacter* Player)
 			const float Pull = LeanSpeed * (1.0f - Since / ShotLean);
 			Controller->SetControlRotation(FMath::RInterpTo(Current, FRotator(Wanted.Pitch, Wanted.Yaw, Current.Roll), FApp::GetDeltaTime(), Pull));
 		}
+	}
+}
+
+void AGlassWidow::WarnPlayer(float Charge) const
+{
+	if (UBloodSubsystem* Blood = GetWorld()->GetSubsystem<UBloodSubsystem>())
+	{
+		Blood->Threaten(this, Charge);
 	}
 }
 

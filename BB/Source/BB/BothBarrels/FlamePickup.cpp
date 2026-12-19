@@ -3,6 +3,7 @@
 #include "FlamePickup.h"
 #include "RecoilCharacter.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -19,7 +20,7 @@ AFlamePickup::AFlamePickup()
 	// nothing collides with it: the player is checked by distance, pellets fly through
 	Trigger = CreateDefaultSubobject<USphereComponent>(TEXT("Trigger"));
 	Trigger->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Trigger->SetSphereRadius(90.0f);
+	Trigger->SetSphereRadius(PickupRadius);
 	RootComponent = Trigger;
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
@@ -63,7 +64,8 @@ void AFlamePickup::Tick(float DeltaSeconds)
 
 	Age += DeltaSeconds;
 
-	if (Age >= Life)
+	// once it is after the player it doesn't burn out on the way
+	if (Age >= Life && !bChasing)
 	{
 		Destroy();
 		return;
@@ -76,10 +78,15 @@ void AFlamePickup::Tick(float DeltaSeconds)
 	Velocity *= FMath::Max(0.0f, 1.0f - DeltaSeconds * 3.0f);
 	FVector Move = Velocity * DeltaSeconds;
 
-	// close enough: it drifts to the player, so a near miss still counts
+	// flown close by: it comes after the player and lights a candle
 	if (Player && !Player->IsRunOver())
 	{
-		const FVector ToPlayer = Player->GetActorLocation() - Location;
+		// the nearest point of the body, feet to head: what passes your eyes counts too
+		const float HalfHeight = Player->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		FVector Body = Player->GetActorLocation();
+		Body.Z = FMath::Clamp(Location.Z, Body.Z - HalfHeight, Body.Z + HalfHeight);
+
+		const FVector ToPlayer = Body - Location;
 		const float Distance = ToPlayer.Size();
 
 		if (Distance < PickupRadius)
@@ -88,9 +95,14 @@ void AFlamePickup::Tick(float DeltaSeconds)
 			return;
 		}
 
-		if (Distance < MagnetRadius)
+		bChasing |= Distance < MagnetRadius;
+
+		if (bChasing)
 		{
-			Move += ToPlayer / Distance * MagnetSpeed * (1.0f - Distance / MagnetRadius) * DeltaSeconds;
+			// on top of the player's own speed, or it would never catch a flying one
+			ChaseTime += DeltaSeconds;
+			const float Speed = Player->GetVelocity().Size() + MagnetSpeed + MagnetAcceleration * ChaseTime;
+			Move = ToPlayer / Distance * FMath::Min(Speed * DeltaSeconds, Distance);
 		}
 	}
 
@@ -99,18 +111,20 @@ void AFlamePickup::Tick(float DeltaSeconds)
 	// the picture: bobbing, facing the camera, beating
 	const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	const FVector Bob(0.0f, 0.0f, BobHeight * FMath::Sin(Age * 2.4f));
+	float Size = SpriteSize;
 
 	if (Camera)
 	{
 		// the plane faces up (+Z): turn its face to the camera, keep the picture's top up
 		const FVector ToCamera = (Camera->GetCameraLocation() - GetActorLocation()).GetSafeNormal();
+		Size = FMath::Clamp(FVector::Dist(Camera->GetCameraLocation(), GetActorLocation()) * MinViewSize, SpriteSize, FMath::Max(MaxSpriteSize, SpriteSize));
 		const FVector Up = Camera->GetCameraRotation().RotateVector(FVector::UpVector);
 		Sprite->SetWorldRotation(FRotationMatrix::MakeFromZY(ToCamera, -Up).Rotator());
 	}
 
 	// it flickers: a little breathing in size, and the drawn lines boil
 	const float Flicker = 0.06f * FMath::Sin(Age * 17.0f) + 0.04f * FMath::Sin(Age * 29.0f + 1.3f);
-	Sprite->SetRelativeScale3D(FVector(SpriteSize / 100.0f * (1.0f + Flicker)));
+	Sprite->SetRelativeScale3D(FVector(Size / 100.0f * (1.0f + Flicker)));
 	Sprite->SetRelativeLocation(Bob);
 
 	const int32 Frame = Frames.Num() > 0 ? FMath::FloorToInt(Age / FrameTime) % Frames.Num() : -1;
@@ -123,7 +137,7 @@ void AFlamePickup::Tick(float DeltaSeconds)
 
 	// the last two seconds it blinks, faster and faster
 	const float Left = Life - Age;
-	Sprite->SetVisibility(Left > 2.0f || FMath::Fmod(Left * (6.0f + (2.0f - Left) * 5.0f), 1.0f) > 0.35f);
+	Sprite->SetVisibility(bChasing || Left > 2.0f || FMath::Fmod(Left * (6.0f + (2.0f - Left) * 5.0f), 1.0f) > 0.35f);
 }
 
 void AFlamePickup::Take(ARecoilCharacter* Player)

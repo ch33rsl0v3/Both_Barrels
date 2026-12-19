@@ -134,6 +134,9 @@ protected:
 	TArray<float> CrackAge;
 
 	float FlashAge = 10.0f;
+
+	/** Seconds since a candle was lit again: the candles swell and the screen warms for a moment */
+	float HealAge = 10.0f;
 	float ShakeLeft = 0.0f;
 	float Clock = 0.0f;
 	float BoilClock = 0.0f;

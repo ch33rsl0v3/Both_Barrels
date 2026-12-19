@@ -381,6 +381,9 @@ protected:
 
 	void StartAttack();
 
+	/** Tells the arrows at the screen edge that an attack is coming: 0 = just started, 1 = now */
+	void WarnPlayer(float Charge) const;
+
 	void DoFan();
 
 	void StartLeap();

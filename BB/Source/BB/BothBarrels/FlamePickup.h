@@ -42,22 +42,34 @@ protected:
 
 	/** Picture size in the world */
 	UPROPERTY(EditAnywhere, Category="Flame", meta = (ClampMin = 10, Units = "cm"))
-	float SpriteSize = 110.0f;
+	float SpriteSize = 190.0f;
 
-	/** How close the player's body must come to take it */
+	/** From afar it never looks smaller than this share of its distance, so you can find it across the shaft */
+	UPROPERTY(EditAnywhere, Category="Flame", meta = (ClampMin = 0))
+	float MinViewSize = 0.14f;
+
+	/** ...but never grows bigger than this */
 	UPROPERTY(EditAnywhere, Category="Flame", meta = (ClampMin = 10, Units = "cm"))
-	float PickupRadius = 90.0f;
+	float MaxSpriteSize = 420.0f;
 
-	/** Inside this it drifts toward the player a little, to forgive a near miss */
+	/** How close it must come to the player's body, from feet to head, to be taken */
+	UPROPERTY(EditAnywhere, Category="Flame", meta = (ClampMin = 10, Units = "cm"))
+	float PickupRadius = 130.0f;
+
+	/** Come this close once and it flies after you until it catches you */
 	UPROPERTY(EditAnywhere, Category="Flame", meta = (ClampMin = 0, Units = "cm"))
-	float MagnetRadius = 260.0f;
+	float MagnetRadius = 700.0f;
 
 	UPROPERTY(EditAnywhere, Category="Flame", meta = (ClampMin = 0, Units = "CentimetersPerSecond"))
-	float MagnetSpeed = 700.0f;
+	float MagnetSpeed = 600.0f;
+
+	/** ...and faster every second, so it always catches up */
+	UPROPERTY(EditAnywhere, Category="Flame", meta = (ClampMin = 0, Units = "CentimetersPerSecondSquared"))
+	float MagnetAcceleration = 2500.0f;
 
 	/** Seconds it stays; the last two it blinks */
 	UPROPERTY(EditAnywhere, Category="Flame", meta = (ClampMin = 1, Units = "Seconds"))
-	float Life = 8.0f;
+	float Life = 12.0f;
 
 	/** Seconds per boil frame */
 	UPROPERTY(EditAnywhere, Category="Flame", meta = (ClampMin = 0.01, Units = "Seconds"))
@@ -87,6 +99,10 @@ protected:
 	FVector Velocity = FVector::ZeroVector;
 
 	float Age = 0.0f;
+
+	/** Flying after the player, and for how long */
+	bool bChasing = false;
+	float ChaseTime = 0.0f;
 
 	int32 ShownFrame = -1;
 

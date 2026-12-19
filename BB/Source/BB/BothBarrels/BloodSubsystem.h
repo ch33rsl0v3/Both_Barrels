@@ -15,6 +15,21 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FOnGoreKill, const FVector& /*Location*/, f
 /** The player earned blood (experience): Amount from a kill */
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnBloodEarned, float /*Amount*/);
 
+/** Someone is about to hit the player */
+struct FThreat
+{
+	TWeakObjectPtr<const AActor> Source;
+
+	/** How close the strike is: 0 = the wind-up starts, 1 = it strikes */
+	float Charge = 0.0f;
+
+	/** The frame it was last reported */
+	uint64 Frame = 0;
+
+	/** Attackers report every frame: an old report means the attack is over */
+	bool IsFresh() const { return GFrameCounter - Frame <= 2; }
+};
+
 /**
  *  Keeps the gore of one level under a limit: blood splats on surfaces and meat chunks on the floor.
  *  When a new one comes over the limit, the oldest goes away.
@@ -70,6 +85,12 @@ public:
 
 	void EndAttack() { Attackers = FMath::Max(Attackers - 1, 0); }
 
+	/** An attack on the player is coming from Source. Call every frame of the wind-up, the strike, the shot's flight */
+	void Threaten(const AActor* Source, float Charge);
+
+	/** For the arrows at the screen edge. Some may be over, see IsFresh */
+	const TArray<FThreat>& GetThreats() const { return Threats; }
+
 private:
 
 	TArray<TWeakObjectPtr<UDecalComponent>> Splats;
@@ -85,4 +106,6 @@ private:
 	TArray<TWeakObjectPtr<AActor>> Chunks;
 
 	int32 Attackers = 0;
+
+	TArray<FThreat> Threats;
 };

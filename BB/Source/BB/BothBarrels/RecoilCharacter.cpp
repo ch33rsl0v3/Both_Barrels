@@ -280,6 +280,17 @@ void ARecoilCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
+	// and the arrows that warn about attacks from off screen
+	if (!ThreatHUD)
+	{
+		if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+		{
+			ThreatHUD = CreateWidget<UThreatHUD>(PlayerController, UThreatHUD::StaticClass());
+			ThreatHUD->Setup(ThreatArt);
+			ThreatHUD->AddToViewport(2);
+		}
+	}
+
 	BestHeight = FMath::Max(BestHeight, GetActorLocation().Z);
 
 	// the death screen waits for the slow motion to show the fall
@@ -571,10 +582,13 @@ void ARecoilCharacter::OnGoreKill(const FVector& Location, float Size)
 	// now and then a kill leaves a loose flame behind, more often when only one candle burns
 	if (FlameClass && !bRunOver)
 	{
-		const float Chance = FlameDropChance * (Candles == 1 ? LastCandleDropScale : 1.0f);
+		const float Chance = (FlameDropChance + FlameDropGrowth * DryKills) * (Candles == 1 ? LastCandleDropScale : 1.0f);
+		DryKills = Candles < MaxCandles ? DryKills + 1 : 0;
 
 		if (FMath::FRand() < Chance)
 		{
+			DryKills = 0;
+
 			FActorSpawnParameters SpawnParams;
 			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 			GetWorld()->SpawnActor<AFlamePickup>(FlameClass, Location, FRotator::ZeroRotator, SpawnParams);

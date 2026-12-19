@@ -7,6 +7,7 @@
 #include "Upgrades.h"
 #include "PauseMenu.h"
 #include "CandleHUD.h"
+#include "ThreatHUD.h"
 #include "RecoilCharacter.generated.h"
 
 class ADoubleBarrelShotgun;
@@ -318,6 +319,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Life")
 	FCandleArt CandleArt;
 
+	/** The arrows at the screen edge that point at an attacker you don't see */
+	UPROPERTY(EditAnywhere, Category="Life")
+	FThreatArt ThreatArt;
+
 	/** You got hit */
 	UPROPERTY(EditAnywhere, Category="Life")
 	TObjectPtr<USoundBase> HurtSound;
@@ -351,7 +356,14 @@ protected:
 
 	/** Chance a kill drops a flame */
 	UPROPERTY(EditAnywhere, Category="Life|Flames", meta = (ClampMin = 0, ClampMax = 1))
-	float FlameDropChance = 0.08f;
+	float FlameDropChance = 0.1f;
+
+	/** While a candle is out, every kill without a flame adds this much to the chance: no long dry runs */
+	UPROPERTY(EditAnywhere, Category="Life|Flames", meta = (ClampMin = 0, ClampMax = 1))
+	float FlameDropGrowth = 0.01f;
+
+	/** Kills since the last flame, counted while a candle is out */
+	int32 DryKills = 0;
 
 	/** ...times this while only one candle burns */
 	UPROPERTY(EditAnywhere, Category="Life|Flames", meta = (ClampMin = 1))
@@ -363,6 +375,9 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCandleHUD> CandleHUD;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UThreatHUD> ThreatHUD;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UDeathScreen> DeathScreen;

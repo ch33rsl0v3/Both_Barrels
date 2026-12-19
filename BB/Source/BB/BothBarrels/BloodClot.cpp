@@ -76,6 +76,15 @@ void ABloodClot::Tick(float DeltaSeconds)
 			Burst(nullptr);
 			return;
 		}
+
+		// flying his way: the arrow at the screen edge points at it if he looks elsewhere
+		if (FVector::DotProduct(Velocity.GetSafeNormal(), (Player->GetActorLocation() - To).GetSafeNormal()) > 0.95f)
+		{
+			if (UBloodSubsystem* Blood = GetWorld()->GetSubsystem<UBloodSubsystem>())
+			{
+				Blood->Threaten(this, 1.0f);
+			}
+		}
 	}
 
 	// walls and floors: a splat

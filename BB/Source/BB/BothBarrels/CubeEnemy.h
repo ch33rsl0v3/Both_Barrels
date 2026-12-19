@@ -454,6 +454,9 @@ protected:
 	/** Stops the attack where it is (shot during the wind-up, frozen, dead) and gives back the attacker place */
 	void CancelAttack();
 
+	/** Tells the arrows at the screen edge that this one is about to hit: 0 = just started, 1 = now */
+	void WarnPlayer(float Charge) const;
+
 	/** Into the next phase of the attack */
 	void SetPhase(EAttackPhase NewPhase);
 
