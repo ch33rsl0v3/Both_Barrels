@@ -61,6 +61,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Zone", meta = (ClampMin = 0.1))
 	float HealthScale = 1.0f;
 
+	/** How many may attack the player at the same moment while he is on this floor */
+	UPROPERTY(EditAnywhere, Category="Zone", meta = (ClampMin = 1))
+	int32 MaxAttackers = 2;
+
+	/** After an attack on this floor ends, nobody starts the next one for this long: a moment to breathe */
+	UPROPERTY(EditAnywhere, Category="Zone", meta = (ClampMin = 0, Units = "Seconds"))
+	float AttackPause = 0.0f;
+
 public:
 
 	float GetHealthScale() const { return HealthScale; }

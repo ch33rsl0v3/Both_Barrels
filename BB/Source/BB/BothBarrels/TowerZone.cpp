@@ -1,6 +1,7 @@
 // Both Barrels
 
 #include "TowerZone.h"
+#include "BloodSubsystem.h"
 #include "CubeEnemy.h"
 #include "Components/BoxComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -44,6 +45,12 @@ void ATowerZone::Tick(float DeltaSeconds)
 	if (bHeld || !Player || !IsInside(Player->GetActorLocation()))
 	{
 		return;
+	}
+
+	if (UBloodSubsystem* Blood = GetWorld()->GetSubsystem<UBloodSubsystem>())
+	{
+		Blood->MaxAttackers = MaxAttackers;
+		Blood->AttackPause = AttackPause;
 	}
 
 	// killed ones free their place

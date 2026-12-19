@@ -90,6 +90,12 @@ void ARecoilCharacter::BeginPlay()
 	StartHeight = GetActorLocation().Z;
 	BestHeight = StartHeight;
 
+	if (bStartUpgrade)
+	{
+		bFreeOffer = true;
+		OfferAt = GetWorld()->GetRealTimeSeconds() + StartUpgradeDelay;
+	}
+
 	SetRustPaint(bRustPaint);
 
 	// wind loops quietly from the start and only gets louder with speed
@@ -821,8 +827,7 @@ void ARecoilCharacter::OfferUpgrades()
 	if (Offer.Num() == 0)
 	{
 		// nothing left to give: the level still goes up, and the next one is checked right away
-		BloodAmount -= BloodForLevel();
-		++Level;
+		PayForLevel();
 
 		if (BloodAmount >= BloodForLevel())
 		{
@@ -836,8 +841,7 @@ void ARecoilCharacter::OfferUpgrades()
 	if (!ensureMsgf(CardMaterial, TEXT("BP_RecoilCharacter has no CardMaterial: the level-up windows can't be drawn")))
 	{
 		Take(Offer[0]);
-		BloodAmount -= BloodForLevel();
-		++Level;
+		PayForLevel();
 		return;
 	}
 
@@ -913,6 +917,17 @@ void ARecoilCharacter::PickCard(int32 CardIndex)
 	++TakenTimes[CardIndex];
 	ApplyUpgrade(UpgradePool[CardIndex]);
 	bForceMutation = false;
+
+	PayForLevel();
+}
+
+void ARecoilCharacter::PayForLevel()
+{
+	if (bFreeOffer)
+	{
+		bFreeOffer = false;
+		return;
+	}
 
 	BloodAmount -= BloodForLevel();
 	++Level;

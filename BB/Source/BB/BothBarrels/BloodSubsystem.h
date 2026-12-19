@@ -71,10 +71,13 @@ public:
 	/** Most enemies winding up or striking at the same moment, so attacks come one or two at a time */
 	int32 MaxAttackers = 2;
 
+	/** After an attack ends, nobody starts the next one for this long */
+	float AttackPause = 0.0f;
+
 	/** An enemy wants to attack: true if there is room, and then it counts as attacking until EndAttack */
 	bool TryStartAttack()
 	{
-		if (Attackers >= MaxAttackers)
+		if (Attackers >= MaxAttackers || GetWorld()->GetTimeSeconds() < NextAttackTime)
 		{
 			return false;
 		}
@@ -83,7 +86,11 @@ public:
 		return true;
 	}
 
-	void EndAttack() { Attackers = FMath::Max(Attackers - 1, 0); }
+	void EndAttack()
+	{
+		Attackers = FMath::Max(Attackers - 1, 0);
+		NextAttackTime = GetWorld()->GetTimeSeconds() + AttackPause;
+	}
 
 	/** An attack on the player is coming from Source. Call every frame of the wind-up, the strike, the shot's flight */
 	void Threaten(const AActor* Source, float Charge);
@@ -106,6 +113,8 @@ private:
 	TArray<TWeakObjectPtr<AActor>> Chunks;
 
 	int32 Attackers = 0;
+
+	float NextAttackTime = 0.0f;
 
 	TArray<FThreat> Threats;
 };

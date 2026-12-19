@@ -212,6 +212,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Level", meta = (ClampMin = 0, Units = "s"))
 	float OfferDelay = 0.6f;
 
+	/** A run starts with a free choice of three windows */
+	UPROPERTY(EditAnywhere, Category="Level")
+	bool bStartUpgrade = true;
+
+	/** Real seconds from the start of the run to that choice: first you see where you are */
+	UPROPERTY(EditAnywhere, Category="Level", meta = (ClampMin = 0, Units = "s"))
+	float StartUpgradeDelay = 1.0f;
+
 	/** Explosive Shot: the burst size it starts with, and how much each next level adds */
 	UPROPERTY(EditAnywhere, Category="Level|Upgrades", meta = (ClampMin = 0, Units = "cm"))
 	float ExplosiveShotRadius = 140.0f;
@@ -276,6 +284,12 @@ protected:
 	int32 Level = 1;
 
 	bool bChoosing = false;
+
+	/** The next choice is the free one of the start: it costs no blood and the level stays */
+	bool bFreeOffer = false;
+
+	/** Takes the blood for the choice and raises the level, unless the choice was free */
+	void PayForLevel();
 
 	/** Real time when the choice screen opens, below zero when none is waiting */
 	float OfferAt = -1.0f;
@@ -527,7 +541,7 @@ public:
 
 	/** Blood as a share of the next level, 0 to 1. Full while the windows hang */
 	UFUNCTION(BlueprintPure, Category="Level")
-	float GetBloodFill() const { return bChoosing ? 1.0f : FMath::Clamp(BloodAmount / BloodForLevel(), 0.0f, 1.0f); }
+	float GetBloodFill() const { return bChoosing && !bFreeOffer ? 1.0f : FMath::Clamp(BloodAmount / BloodForLevel(), 0.0f, 1.0f); }
 
 	UFUNCTION(BlueprintPure, Category="Level")
 	int32 GetBloodLevel() const { return Level; }
